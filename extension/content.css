@@ -1,5 +1,5 @@
 /* Page-level styles injected by Labelled (the panel itself lives in a shadow root). */
-::highlight(labelled-good) { background-color: rgba(22, 163, 74, .22); color: inherit; text-decoration: underline 2px #16a34a; }
-::highlight(labelled-mid) { background-color: rgba(217, 119, 6, .24); color: inherit; text-decoration: underline 2px #d97706; }
-::highlight(labelled-bad) { background-color: rgba(220, 38, 38, .18); color: inherit; text-decoration: underline 2px #dc2626; }
+::highlight(labelled-good) { background-color: rgba(30, 123, 69, .10); color: inherit; text-decoration: underline 2px rgba(30, 123, 69, .8); }
+::highlight(labelled-mid) { background-color: rgba(201, 154, 20, .12); color: inherit; text-decoration: underline 2px rgba(201, 154, 20, .85); }
+::highlight(labelled-bad) { background-color: rgba(184, 50, 42, .08); color: inherit; text-decoration: underline 2px rgba(184, 50, 42, .8); }
 html.labelled-selecting, html.labelled-selecting body, html.labelled-selecting * { cursor: text !important; }

@@ -1,11 +1,13 @@
-# Labelled: Is it really green?
+# Labelled: green claims, checked against proof
 
-Labelled simplifies and verifies sustainability claims anywhere: product pages, ads, news articles and real product labels. It has two users:
+Labelled simplifies and verifies sustainability claims anywhere: product pages, ads, news articles and real product labels. One account has two profiles, switched with the toggle at the top right:
 
-- **Shoppers and readers** get a **Green Score** with simple explanations, evidence from public sources, brand history warnings and better options.
-- **Advertisers and brands** get a **Credibility Score**, what to fix, an honest AI rewrite, and the certifications or steps that would make their claims credible.
+- **User** (shoppers and readers) gets an **A to E Green rating** with simple explanations, linked evidence, a Verify map, brand history warnings and better options.
+- **Advertiser** (brands) gets an **A to E Credibility rating**, what to fix, an honest AI rewrite, and the certifications or steps that would make their claims credible.
 
-It comes as a **website** (scan, check, Proof Locker, chat, settings) plus a **Chrome extension** you use while browsing. All AI runs through the **Claude API** (with web search for live evidence).
+Each profile keeps its own checks, saved items, snapshots and drafts.
+
+It comes as a **website** plus a **Chrome extension** you use while browsing. All AI runs through the **Claude API** (with web search for live evidence).
 
 ---
 
@@ -21,72 +23,91 @@ cp .env.example .env        # on Windows: copy .env.example .env
 npm start
 ```
 
-Open **http://localhost:3000**.
+Open **http://localhost:3000**. You land on the login page.
 
-**No API key or no internet?** Run `npm run demo` (or start without a key). Labelled runs in **demo mode** with realistic sample results, so your demo never breaks on stage. A yellow bar shows when demo mode is on.
+**No API key or no internet?** Run `npm run demo` (or start without a key). Labelled runs in **demo mode** with sample results, so the demo never breaks on stage. A yellow bar shows when demo mode is on. Demo mode only spots vague green words; present only live results as real verification.
+
+### Demo accounts (one click on the login page)
+
+| Account | Email | Password | Starts in |
+|---|---|---|---|
+| Demo user | priya@demo.labelled | demo1234 | User profile, with 3 sample checks and 2 saved items |
+| Demo advertiser | arjun@demo.labelled | demo1234 | Advertiser profile, with 2 sample ad checks |
+
+You can also sign up with any email. Passwords are stored hashed (scrypt).
 
 ## 2. Install the extension
 
 1. Open `chrome://extensions` in Chrome.
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose the `extension` folder.
-   (Or download the zip from the website's home page, unzip it, and load that folder.)
+   (Or download the zip from **Get the extension** in the website, unzip it, and load that folder.)
 4. Pin the Labelled icon. The popup shows **LIVE**, **DEMO** or **OFFLINE** for the server.
+5. **Log in on the website** (http://localhost:3000) in the same Chrome. The extension picks up your login and profile automatically, so its saves and snapshots go to your account. The website's "Get the extension" page shows **Extension connected**.
 
-If you deploy the server somewhere else, change **Server address** in the extension popup.
+If you deploy the server somewhere else, change **Server address** in the extension popup to the same address you log in on.
 
 ## 3. How to use
 
 | Action | What happens |
 |---|---|
 | **Double-click** anywhere on a page | Selection mode starts (banner at the top) |
-| Select text | The panel opens with the Green Score |
+| Select text | The panel opens with the rating |
 | **Select area**, then drag | Checks a picture, label or ad image (screenshot crop) |
-| Double-click a **certificate or technical word** (GOTS, FSC, EPR, carbon neutral, biodegradable...) | A small "in simple words" card |
+| Double-click a **certificate or technical word** (GOTS, FSC, EPR, carbon neutral...) | A small "in simple words" card |
 | Right-click → **Check with Labelled** | Checks the selected text or the image |
 | **Alt+Shift+L** | Start selection mode with the keyboard |
-| Mode button in the panel or popup | Switch between **Shopper** and **Advertiser** |
+| User / Advertiser button in the panel, popup or website | Switch profile |
 
-**Panel tabs:** Score · Evidence (graph + sources) · Simple words · Verify · Brand history · Better options
-**Panel actions:** Save · Snapshot · Draft complaint · Email to me · WhatsApp to me · Listen
+**User tabs:** Rating · Evidence (numbered sources with links) · Simple words · Verify (rating map) · Brand history · Better options
+**Actions:** Save · Snapshot · Draft complaint · WhatsApp PDF · Gmail PDF · Download PDF · Listen
 
-**Colours:** green = confirmed by public evidence · blue = clear, specific claim (proof not found yet) · yellow = vague words · red = not confirmed or flagged.
+### Sharing as a PDF report
 
-## 4. Website pages
+**WhatsApp PDF**, **Gmail PDF** and **Download PDF** build a full A4 report: product or ad details, source link, who checked it and when, the A to E rating and score breakdown, every claim with its meaning, result, rule checked, evidence links and effect, the rating map, the evidence list, brand history, better options and terms. Links in the PDF are clickable, and it works in all 6 languages.
 
-- **Home:** what Labelled is, download the extension, install steps.
-- **Check:** paste text or a link.
-- **Scan:** live camera with QR detection, or upload a photo of a label.
-- **Advertiser:** check ad copy or an ad image before publishing.
-- **Proof Locker:** time-stamped snapshots with a SHA-256 fingerprint, version compare, complaint drafts (edit, copy, email, download, links to file online), and all past checks.
-- **Saved:** your "cart" of saved products; items expire automatically (7 to 90 days, set in Settings). Send them to yourself by email or WhatsApp.
-- **Ask Labelled:** chatbot (WhatsApp bot planned next).
-- **How to use:** manual with a **Listen** button (read aloud).
-- **Settings:** 6 languages (English, Hindi, Kannada, Marathi, Telugu, Tamil), light/dark, read results aloud, default mode, saved-item expiry, delete all data.
+- On a phone, the share sheet opens with the PDF attached: pick WhatsApp or Gmail.
+- On a laptop, the PDF downloads and WhatsApp Web or a Gmail draft opens; attach the downloaded file.
+- In the extension, these buttons open the report page on the website with the same three buttons.
+- When the server is deployed (not localhost), the message also includes a link to the report page.
 
-## 5. How it works
+## 4. Website
+
+- **Login / sign up:** intro on the left, form on the right; pick User or Advertiser. Returning visitors get the Log in tab; logged-in users go straight in.
+- **Home:** your checks as cards (rating, source, date), "Expiring soon" saved items, and the extension card.
+- **User profile:** Check (text or link), Scan (camera with QR detection, or a label photo), Proof Locker (time-stamped snapshots with SHA-256 fingerprint, version compare, editable complaint drafts, all checks), Saved.
+- **Advertiser profile:** Check an ad (text or image), Past checks, Saved.
+- **How to use:** step-by-step walkthrough with **Listen** (read aloud). Opens on first login for each profile; replay it from the sidebar or Settings.
+- **Chatbot:** the round button at the bottom right on every page (WhatsApp bot planned next).
+- **Settings:** account, profile, 6 languages (English, Hindi, Kannada, Marathi, Telugu, Tamil), light/dark, read results aloud, saved-item expiry, log out, delete data.
+
+## 5. How the rating works
 
 ```
-Extension (selected text / area screenshot)  or  Website (text, link, camera, photo)
-  → Labelled server (Node + Express)
-  → Claude API + web search: extract claims, simplify, verify against public sources
-  → Rules: CCPA Greenwashing Guidelines 2024, ASCI, EU ECGT, US FTC Green Guides,
-           GOTS / GRS / OEKO-TEX / FSC / BEE / Ecomark thresholds
-  → Green Score = clarity (20) + proof (35) + meets standards (25) + brand record (20)
-  → Bands: 70+ Proven · 50-69 Partly proven · below 50 Unproven · "Misleading" only if a regulator ruled
+Score (0-100) = claim clarity (20) + independent proof (35) + meets standards (25) + brand record (20)
+Rating:  A 80+ · B 65-79 · C 50-64 · D 35-49 · E below 35
 ```
+
+**Verify map:** each claim is linked to the part of the rating it moved.
+- Confirmed claim: raises proof and clarity (and standards, if it names a number or certificate).
+- Clear claim: raises clarity; proof shown as "not proven yet".
+- Vague claim: lowers clarity and proof.
+- Not confirmed: lowers proof (and standards, if it names a number or certificate).
+- Brand history: raises or lowers brand record.
+
+**Evidence:** every source is numbered (E1, E2...) with its name and a link, plus the claims it backs. Rules and standards link to their official pages (CCPA 2024 guidelines, ASCI green claims guidelines, CPCB EPR portal, GOTS, GRS, FTC Green Guides, EU green claims, OEKO-TEX, FSC).
 
 Safety rules built in:
 - The server recomputes the score from the four parts, so it always adds up.
-- Source links are kept **only** if they came from Claude's web search results (no made-up URLs).
+- In live mode, source links are kept **only** if they came from Claude's web search results (no made-up URLs).
 - A brand warning is shown only when it has a real source.
 - Labelled says "not confirmed", never "false", unless a regulator or court ruled.
 
 ## 6. Project structure
 
 ```
-server/   server.js (API + serves the website), lib/ (Claude, prompts, demo data, storage)
-web/      index.html, app.js, styles.css, plus shared i18n.js, render.js, ui.css
+server/    server.js (API, accounts, serves the website), lib/ (Claude, prompts, demo data, storage)
+web/       index.html, app.js, report.js (PDF report), styles.css, assets/, vendor/ (jsPDF, html2canvas, jsQR), plus shared i18n.js, render.js, ui.css
 extension/ manifest.json, background.js, content.js, popup.*, panel.css, icons/
 ```
 
@@ -94,16 +115,17 @@ extension/ manifest.json, background.js, content.js, popup.*, panel.css, icons/
 
 ## 7. Demo tips for judges
 
-1. Start the server, open a shopping page, **double-click**, select the product's green claims → Green Score, tabs, evidence.
-2. Double-click **"carbon neutral"** or **"GOTS"** → simple-words card.
-3. Click **Snapshot**, then **Draft complaint** → opens the Proof Locker with an editable complaint.
-4. Switch to **Advertiser** and select an ad → Credibility Score and honest rewrite.
-5. On the website, **Scan** a real bottle or clothing label with the camera.
-6. Change the language to Kannada or Hindi and press **Listen**.
+1. Click **Demo user** on the login page. Walk through **How to use** with **Listen**.
+2. Open a shopping page, **double-click**, select the product's green claims → A to E rating, then **Evidence** and **Verify**.
+3. Double-click **"carbon neutral"** or **"GOTS"** → simple-words card.
+4. Click **Snapshot**, then **Draft complaint** → opens the Proof Locker with an editable complaint.
+5. Switch to **Advertiser** (top right) and check an ad → Credibility rating and honest rewrite. Note the data is separate.
+6. On the website, **Scan** a real bottle or clothing label with the camera.
+7. Change the language to Kannada or Hindi and press **Listen**.
 
 ## Notes
 
 - The camera needs `localhost` or `https`. On a phone over plain `http`, use **Upload photo**, or deploy with https.
 - Read-aloud uses the voices installed in the browser. Hindi is common; other Indian languages depend on the device.
-- Data is stored in `server/data/db.json` (single-user demo). Swap for Supabase or Firebase for real users.
+- Data is stored in `server/data/db.json`. Delete that file to reset everything (the demo accounts are recreated on the next start). Swap for Supabase or Firebase for real users.
 - Demo data uses fictional brands (Vireo Active, TerraFit, NorthLeaf, Terra & Co.).

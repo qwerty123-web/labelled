@@ -84,7 +84,7 @@ Return ONLY one JSON object, no markdown:
  "summary": "two short sentences",
  "issues": [{"phrase": "exact text from the ad", "status": "confirmed | clear | vague | unconfirmed", "problem": "what is wrong in plain words", "rule": "rule it relates to", "fix": "honest replacement line"}],
  "rewritten": "the full improved copy",
- "certifications": [{"name": "", "what": "what it proves, simply", "when": "when this company should get it"}],
+ "certifications": [{"name": "", "what": "what it proves, simply", "when": "when this company should get it", "url": "official page of the standard, only if it appeared in your search results, else empty"}],
  "steps": ["practical steps to become more credible"],
  "checked_against": ["rules used"]
 }`;

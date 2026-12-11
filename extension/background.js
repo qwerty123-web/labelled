@@ -17,7 +17,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   });
   if (details.reason === 'install') {
     const server = await getServer();
-    chrome.tabs.create({ url: server + '/#/guide' });
+    chrome.tabs.create({ url: server + '/#/' });
   }
 });
 
@@ -46,17 +46,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     try {
       if (msg.type === 'api') {
         const server = await getServer();
+        const { auth } = await chrome.storage.local.get({ auth: null });
+        const { mode } = await chrome.storage.sync.get({ mode: 'shopper' });
+        const headers = { 'x-profile': (auth && auth.profile) || mode || 'shopper' };
+        if (msg.body) headers['content-type'] = 'application/json';
+        if (auth && auth.token) headers.authorization = 'Bearer ' + auth.token;
         let res;
         try {
           res = await fetch(server + msg.path, {
             method: msg.method || 'GET',
-            headers: msg.body ? { 'content-type': 'application/json' } : {},
+            headers,
             body: msg.body ? JSON.stringify(msg.body) : undefined
           });
         } catch (e) {
           return sendResponse({ ok: false, error: 'server' });
         }
         const data = await res.json().catch(() => ({}));
+        if (res.status === 401 && data.error === 'login') await chrome.storage.local.remove('auth');
         return sendResponse(res.ok ? { ok: true, data } : { ok: false, error: data.error || 'HTTP ' + res.status });
       }
       if (msg.type === 'capture') {

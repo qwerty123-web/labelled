@@ -6,7 +6,11 @@ const SRC = {
   grs: { title: 'Textile Exchange: Global Recycled Standard', url: 'https://textileexchange.org/recycled-claim-global-recycled-standard/' },
   gots: { title: 'GOTS label grades', url: 'https://global-standard.org/certification-and-labelling/labelling/label-grades' },
   ftc: { title: 'US FTC Green Guides summary', url: 'https://www.ftc.gov/business-guidance/resources/environmental-claims-summary-green-guides' },
-  eu: { title: 'European Commission: Green claims', url: 'https://environment.ec.europa.eu/topics/circular-economy-topics/green-claims_en' }
+  eu: { title: 'European Commission: Green claims', url: 'https://environment.ec.europa.eu/topics/circular-economy-topics/green-claims_en' },
+  asci: { title: 'ASCI Guidelines for Advertisements Making Environmental/Green Claims', url: 'https://www.ascionline.in/wp-content/uploads/2024/01/Guidelines-for-Advertisements-Making-Environmental-Green-Claims.pdf' },
+  epr: { title: 'CPCB Centralised EPR Portal for Plastic Packaging', url: 'https://eprplastic.cpcb.gov.in/' },
+  oeko: { title: 'OEKO-TEX', url: 'https://www.oeko-tex.com/' },
+  fsc: { title: 'Forest Stewardship Council (FSC)', url: 'https://fsc.org/' }
 };
 
 const SAMPLES = {
@@ -44,8 +48,8 @@ const SAMPLES = {
     summary: 'Specific recycling claim with a plastic registration number, but "100%" needs proof the bottle is actually collected and recycled.',
     breakdown: { clarity: 15, proof: 20, threshold: 17, record: 12 },
     claims: [
-      { text: '100% recyclable bottle', status: 'clear', simple: 'The bottle is made of PET plastic (#1), which recycling plants can process.', not_mean: 'It does not mean this bottle will be recycled. That depends on collection.', verdict: '"100%" is an absolute claim; it needs strong proof of collection and recycling.', rule: 'ASCI green claims guidelines: absolute claims need high-level substantiation', sources: [SRC.ftc] },
-      { text: 'PWM Reg. No. printed on label', status: 'confirmed', simple: 'The brand is registered under India\'s Plastic Waste Management (EPR) system.', not_mean: 'Registration alone does not prove the brand meets its recycling targets.', verdict: 'Registration number is printed on the pack.', rule: 'Plastic Waste Management Rules (EPR)', sources: [] },
+      { text: '100% recyclable bottle', status: 'clear', simple: 'The bottle is made of PET plastic (#1), which recycling plants can process.', not_mean: 'It does not mean this bottle will be recycled. That depends on collection.', verdict: '"100%" is an absolute claim; it needs strong proof of collection and recycling.', rule: 'ASCI green claims guidelines: absolute claims need high-level substantiation', sources: [SRC.asci, SRC.ftc] },
+      { text: 'PWM Reg. No. printed on label', status: 'confirmed', simple: 'The brand is registered under India\'s Plastic Waste Management (EPR) system.', not_mean: 'Registration alone does not prove the brand meets its recycling targets.', verdict: 'Registration number is printed on the pack.', rule: 'Plastic Waste Management Rules (EPR)', sources: [SRC.epr] },
       { text: 'Crush the bottle after use', status: 'confirmed', simple: 'Instruction to crush the bottle so it is easier to collect and cannot be refilled and resold.', not_mean: 'It is a disposal tip, not a green achievement.', verdict: 'Clear, useful disposal instruction.', rule: 'Disposal information', sources: [] }
     ],
     terms: [
@@ -97,13 +101,15 @@ function genericAnalysis(text) {
     const specific = SPECIFIC.find(w => lc.includes(w));
     const cert = CERTS.test(c);
     const hasNumber = /\d+\s?%/.test(c);
+    const certName = (c.match(CERTS) || [])[1] || '';
+    const certSrc = /gots/i.test(certName) ? SRC.gots : /grs|rcs/i.test(certName) ? SRC.grs : /oeko/i.test(certName) ? SRC.oeko : /fsc/i.test(certName) ? SRC.fsc : null;
     if (!vague && !specific && !cert) continue;
     if (cert || (specific && hasNumber)) {
-      claims.push({ text: c.slice(0, 160), status: 'clear', simple: cert ? 'Names a certification, which can be checked.' : 'A specific, measurable claim.', not_mean: 'Not independently checked in demo mode.', verdict: 'Specific claim; a certificate or report would confirm it.', rule: 'Relevant certification or CCPA 2024 substantiation rule', sources: [] });
+      claims.push({ text: c.slice(0, 160), status: 'clear', simple: cert ? 'Names a certification, which can be checked.' : 'A specific, measurable claim.', not_mean: 'Not independently checked in demo mode.', verdict: 'Specific claim; a certificate or report would confirm it.', rule: certSrc ? certSrc.title : 'CCPA Greenwashing Guidelines 2024: claims need verifiable evidence', sources: certSrc ? [certSrc, SRC.ccpa] : [SRC.ccpa] });
     } else if (vague) {
       claims.push({ text: c.slice(0, 160), status: 'vague', simple: `Uses the general word "${vague}".`, not_mean: 'It does not say what exactly is better for the environment, or by how much.', verdict: 'Generic word with no specifics (demo word check).', rule: 'CCPA Greenwashing Guidelines 2024', sources: [SRC.ccpa] });
     } else {
-      claims.push({ text: c.slice(0, 160), status: 'unconfirmed', simple: `Mentions "${specific}" without numbers or a certificate.`, not_mean: 'Not independently checked in demo mode.', verdict: 'No percentage or certificate given.', rule: 'Relevant certification or CCPA 2024 substantiation rule', sources: [] });
+      claims.push({ text: c.slice(0, 160), status: 'unconfirmed', simple: `Mentions "${specific}" without numbers or a certificate.`, not_mean: 'Not independently checked in demo mode.', verdict: 'No percentage or certificate given.', rule: 'CCPA Greenwashing Guidelines 2024: claims need verifiable evidence', sources: [SRC.ccpa] });
     }
   }
   if (!claims.length) {
@@ -180,10 +186,10 @@ function demoAdvertiser({ text = '' }) {
     issues,
     rewritten: issues.length ? statements.join(' ') + ' Full details and certificates: [QR code / link].' : text,
     certifications: [
-      { name: 'GOTS', what: 'Proves organic fibre and a checked supply chain', when: 'If you sell organic cotton or textiles' },
-      { name: 'Global Recycled Standard (GRS)', what: 'Proves how much recycled material is in the product', when: 'If you claim recycled content' },
-      { name: 'OEKO-TEX Standard 100', what: 'Proves the product was tested for harmful substances', when: 'If you claim "safe" or "chemical-free"' },
-      { name: 'FSC', what: 'Proves wood or paper comes from responsibly managed forests', when: 'For paper packaging or wooden products' },
+      { name: 'GOTS', what: 'Proves organic fibre and a checked supply chain', when: 'If you sell organic cotton or textiles', url: SRC.gots.url },
+      { name: 'Global Recycled Standard (GRS)', what: 'Proves how much recycled material is in the product', when: 'If you claim recycled content', url: SRC.grs.url },
+      { name: 'OEKO-TEX Standard 100', what: 'Proves the product was tested for harmful substances', when: 'If you claim "safe" or "chemical-free"', url: SRC.oeko.url },
+      { name: 'FSC', what: 'Proves wood or paper comes from responsibly managed forests', when: 'For paper packaging or wooden products', url: SRC.fsc.url },
       { name: 'Ecomark (India) / EU Ecolabel', what: 'Official eco-labels for overall environmental performance', when: 'If you want to use general words like "eco-friendly"' }
     ],
     steps: [
@@ -270,4 +276,4 @@ City: [Your city]`
   };
 }
 
-module.exports = { demoAnalyze, demoAdvertiser, demoSimplify, demoChat, demoComplaint, TERMS };
+module.exports = { SRC, demoAnalyze, demoAdvertiser, demoSimplify, demoChat, demoComplaint, TERMS };

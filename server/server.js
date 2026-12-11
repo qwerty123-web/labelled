@@ -26,7 +26,7 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json({ limit: '20mb' }));
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'content-type');
+  res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization, x-profile');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
@@ -39,6 +39,42 @@ const wrap = (fn) => (req, res) => fn(req, res).catch(err => {
   console.error('[error]', err.message);
   res.status(500).json({ error: err.message });
 });
+
+// ---------- accounts ----------
+const PROFILES = ['shopper', 'advertiser'];
+app.use((req, res, next) => {
+  const h = req.headers.authorization || '';
+  const token = h.startsWith('Bearer ') ? h.slice(7) : (req.query.token || '');
+  req.token = token;
+  req.user = store.userForToken(token);
+  const p = String(req.headers['x-profile'] || req.query.profile || '');
+  req.profile = PROFILES.includes(p) ? p : (req.user?.profile || 'shopper');
+  next();
+});
+const auth = (req, res, next) => req.user ? next() : res.status(401).json({ error: 'login' });
+const own = (req) => ({ owner: req.user.id, profile: req.profile });
+
+app.post('/api/auth/signup', (req, res) => {
+  const { name = '', email = '', password = '', company = '', profile = 'shopper' } = req.body || {};
+  if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email) || String(password).length < 6) return res.status(400).json({ error: 'fields' });
+  if (store.findUserByEmail(email)) return res.status(409).json({ error: 'exists' });
+  const u = store.createUser({ name, email, password, company, profile: PROFILES.includes(profile) ? profile : 'shopper' });
+  res.json({ token: store.createSession(u.id), user: store.publicUser(u) });
+});
+app.post('/api/auth/login', (req, res) => {
+  const { email = '', password = '' } = req.body || {};
+  const u = store.findUserByEmail(email);
+  if (!u || !store.checkPassword(u, password)) return res.status(401).json({ error: 'wrong' });
+  res.json({ token: store.createSession(u.id), user: store.publicUser(u) });
+});
+app.get('/api/auth/me', auth, (req, res) => res.json({ user: store.publicUser(req.user) }));
+app.put('/api/auth/me', auth, (req, res) => {
+  const { name, company, profile } = req.body || {};
+  const patch = { name, company };
+  if (PROFILES.includes(profile)) patch.profile = profile;
+  res.json({ user: store.publicUser(store.updateUser(req.user.id, patch)) });
+});
+app.post('/api/auth/logout', (req, res) => { if (req.token) store.endSession(req.token); res.json({ ok: true }); });
 
 // ---------- helpers ----------
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(n) || 0)));
@@ -86,11 +122,11 @@ function normaliseAnalysis(r, searchUrls) {
   return r;
 }
 
-function normaliseAdvertiser(r) {
+function normaliseAdvertiser(r, searchUrls) {
   r.credibility_score = clamp(r.credibility_score, 0, 100);
   r.band = r.credibility_score >= 70 ? 'credible' : r.credibility_score >= 45 ? 'needs_work' : 'risky';
   r.issues = (r.issues || []).map(i => ({ ...i, status: ['confirmed', 'clear', 'vague', 'unconfirmed'].includes(i.status) ? i.status : 'vague' }));
-  r.certifications = r.certifications || [];
+  r.certifications = (r.certifications || []).map(c => ({ ...c, url: c.url && (!searchUrls || searchUrls.has(normUrl(c.url))) ? c.url : '' }));
   r.steps = r.steps || [];
   return r;
 }
@@ -109,6 +145,16 @@ function userContent({ text, url, title, image }) {
   return parts;
 }
 
+function historyRecord(owner, profile, { mode, url, title, text, image }, result) {
+  return {
+    owner, profile, mode, url, title, text: String(text || '').slice(0, 500), fromImage: !!image,
+    score: mode === 'advertiser' ? result.credibility_score : result.green_score,
+    band: result.band, subject: result.subject || (mode === 'advertiser' ? (String(text || '').replace(/\s+/g, ' ').slice(0, 70) || (image ? 'Ad image' : 'Ad check')) : title || 'Check'),
+    summary: result.summary || '', claimCount: (mode === 'advertiser' ? result.issues : result.claims)?.length || 0,
+    warning: !!result.brand_history?.warning, result
+  };
+}
+
 // ---------- API ----------
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, demo: !hasKey(), model: hasKey() ? MODEL : 'demo' });
@@ -124,10 +170,10 @@ app.post('/api/analyze', wrap(async (req, res) => {
     if (!isDemo) {
       try {
         const out = await callClaude({ system: P.ANALYZE_ADVERTISER(lang), content: userContent({ text, url, title, image }), webSearch: !fast, maxSearches: 3 });
-        result = normaliseAdvertiser(parseJson(out.text));
+        result = normaliseAdvertiser(parseJson(out.text), fast ? new Set() : out.searchUrls);
       } catch (e) { console.error('[advertiser] falling back to demo:', e.message); isDemo = true; }
     }
-    if (isDemo) result = normaliseAdvertiser(demo.demoAdvertiser({ text }));
+    if (isDemo) result = normaliseAdvertiser(demo.demoAdvertiser({ text }), null);
   } else {
     if (!isDemo) {
       try {
@@ -140,8 +186,10 @@ app.post('/api/analyze', wrap(async (req, res) => {
 
   result.demo = isDemo;
   result.mode = mode;
-  const h = store.add('history', { mode, url, title, text: String(text).slice(0, 500), fromImage: !!image, score: mode === 'advertiser' ? result.credibility_score : result.green_score, band: result.band, subject: result.subject || title || 'Check', result });
-  result.checkId = h.id;
+  if (req.user) {
+    const h = store.add('history', historyRecord(req.user.id, mode === 'advertiser' ? 'advertiser' : 'shopper', { mode, url, title, text, image }, result));
+    result.checkId = h.id;
+  }
   res.json(result);
 }));
 
@@ -173,9 +221,9 @@ app.post('/api/chat', wrap(async (req, res) => {
   res.json({ ...demo.demoChat({ messages: clean }), demo: true });
 }));
 
-app.post('/api/complaint', wrap(async (req, res) => {
+app.post('/api/complaint', auth, wrap(async (req, res) => {
   const { snapshotId, lang = 'en', authority = 'CCPA' } = req.body || {};
-  const snapshot = snapshotId ? store.get('snapshots', snapshotId) : req.body.snapshot;
+  const snapshot = store.get('snapshots', snapshotId, req.user.id);
   if (!snapshot) return res.status(404).json({ error: 'Snapshot not found' });
   let draft;
   if (hasKey()) {
@@ -186,7 +234,7 @@ app.post('/api/complaint', wrap(async (req, res) => {
     } catch (e) { console.error('[complaint] demo fallback:', e.message); }
   }
   if (!draft) draft = demo.demoComplaint({ snapshot, authority });
-  const rec = store.add('drafts', { ...draft, authority, snapshotId: snapshot.id || null, url: snapshot.url, status: 'draft' });
+  const rec = store.add('drafts', { ...draft, ...own(req), authority, snapshotId: snapshot.id || null, url: snapshot.url, status: 'draft' });
   res.json(rec);
 }));
 
@@ -214,41 +262,94 @@ app.post('/api/fetch-url', wrap(async (req, res) => {
   } finally { clearTimeout(timer); }
 }));
 
-// ---------- storage ----------
-app.get('/api/snapshots', (req, res) => res.json(store.list('snapshots')));
-app.post('/api/snapshots', (req, res) => {
+// ---------- storage (always scoped to the signed-in account and its current profile) ----------
+app.get('/api/snapshots', auth, (req, res) => res.json(store.list('snapshots', req.user.id, req.profile)));
+app.post('/api/snapshots', auth, (req, res) => {
   const { url, title, text, analysis, image, source } = req.body || {};
-  res.json(store.addSnapshot({ url, title, text, analysis, image, source }));
+  res.json(store.addSnapshot({ ...own(req), url, title, text, analysis, image, source }));
 });
-app.get('/api/snapshots/:id/image', (req, res) => {
+app.get('/api/snapshots/:id/image', auth, (req, res) => {
+  if (!store.get('snapshots', req.params.id, req.user.id)) return res.sendStatus(404);
   const f = store.snapshotImagePath(req.params.id);
-  if (!f) return res.sendStatus(404);
-  res.sendFile(f);
+  f ? res.sendFile(f) : res.sendStatus(404);
 });
-app.delete('/api/snapshots/:id', (req, res) => res.json({ ok: store.remove('snapshots', req.params.id) }));
+app.delete('/api/snapshots/:id', auth, (req, res) => res.json({ ok: store.remove('snapshots', req.params.id, req.user.id) }));
 
-app.get('/api/saved', (req, res) => res.json(store.list('saved')));
-app.post('/api/saved', (req, res) => {
-  const { url = '', title = '', subject = '', score = null, band = 'none', summary = '', mode = 'shopper', days = 30 } = req.body || {};
+app.get('/api/saved', auth, (req, res) => res.json(store.list('saved', req.user.id, req.profile)));
+app.post('/api/saved', auth, (req, res) => {
+  const { url = '', title = '', subject = '', score = null, band = 'none', summary = '', mode = 'shopper', days = 30, checkId = null } = req.body || {};
   const expiresAt = Date.now() + clamp(days, 1, 365) * 86400000;
-  res.json(store.add('saved', { url, title, subject, score, band, summary, mode, expiresAt }));
+  res.json(store.add('saved', { ...own(req), url, title, subject, score, band, summary, mode, checkId, expiresAt }));
 });
-app.delete('/api/saved/:id', (req, res) => res.json({ ok: store.remove('saved', req.params.id) }));
+app.delete('/api/saved/:id', auth, (req, res) => res.json({ ok: store.remove('saved', req.params.id, req.user.id) }));
 
-app.get('/api/drafts', (req, res) => res.json(store.list('drafts')));
-app.put('/api/drafts/:id', (req, res) => {
+app.get('/api/drafts', auth, (req, res) => res.json(store.list('drafts', req.user.id, req.profile)));
+app.put('/api/drafts/:id', auth, (req, res) => {
   const { to, subject, body, status } = req.body || {};
-  const rec = store.update('drafts', req.params.id, { to, subject, body, status });
+  const rec = store.update('drafts', req.params.id, req.user.id, { to, subject, body, status });
   rec ? res.json(rec) : res.sendStatus(404);
 });
-app.delete('/api/drafts/:id', (req, res) => res.json({ ok: store.remove('drafts', req.params.id) }));
+app.delete('/api/drafts/:id', auth, (req, res) => res.json({ ok: store.remove('drafts', req.params.id, req.user.id) }));
 
-app.get('/api/history', (req, res) => res.json(store.list('history').map(({ result, ...h }) => h)));
-app.get('/api/history/:id', (req, res) => {
-  const h = store.get('history', req.params.id);
+app.get('/api/history', auth, (req, res) => res.json(store.list('history', req.user.id, req.profile).map(({ result, ...h }) => h)));
+app.get('/api/history/:id', auth, (req, res) => {
+  const h = store.get('history', req.params.id, req.user.id);
   h ? res.json(h) : res.sendStatus(404);
 });
-app.delete('/api/all', (req, res) => { store.clearAll(); res.json({ ok: true }); });
+app.delete('/api/all', auth, (req, res) => { store.clearOwner(req.user.id); res.json({ ok: true }); });
+
+// ---------- shareable reports (used by the extension's WhatsApp / Gmail / PDF buttons) ----------
+app.post('/api/reports', (req, res) => {
+  const { data, meta = {} } = req.body || {};
+  if (!data || typeof data !== 'object') return res.status(400).json({ error: 'No report data' });
+  const clean = JSON.parse(JSON.stringify(data));
+  const m = { url: String(meta.url || '').slice(0, 2000), title: String(meta.title || '').slice(0, 300), text: String(meta.text || '').slice(0, 3000), fromImage: !!meta.fromImage, when: Number(meta.when) || Date.now(), snapshot: meta.snapshot || null, user: req.user ? req.user.name : String(meta.user || '').slice(0, 60) };
+  const rec = store.addReport({ owner: req.user ? req.user.id : null, data: clean, meta: m });
+  res.json({ id: rec.id });
+});
+app.get('/api/reports/:id', (req, res) => {
+  const r = store.getReport(req.params.id);
+  r ? res.json({ id: r.id, data: r.data, meta: r.meta, createdAt: r.createdAt }) : res.status(404).json({ error: 'not_found' });
+});
+
+// ---------- demo accounts so judges can try it in one click ----------
+const DEMO_ACCOUNTS = [
+  { name: 'Priya Sharma', email: 'priya@demo.labelled', password: 'demo1234', profile: 'shopper', company: '' },
+  { name: 'Arjun Mehta', email: 'arjun@demo.labelled', password: 'demo1234', profile: 'advertiser', company: 'Terra & Co. (sample brand)' }
+];
+function seedDemoAccounts() {
+  const H = 3600000, now = Date.now();
+  for (const a of DEMO_ACCOUNTS) {
+    if (store.findUserByEmail(a.email)) continue;
+    const u = store.createUser(a);
+    if (a.profile === 'shopper') {
+      const items = [
+        ['Packaged drinking water, 500 ml PET bottle. 100% recyclable bottle. Crush the bottle after use. PWM Reg. No. printed on label.', '', 'Label photo', true, 30],
+        ['Terra & Co. Organic Crew Tee. 100% Organic Cotton. GOTS certified, licence DEMO-1042. Eco-friendly dyes.', 'https://shop.example.com/terra-organic-tee', 'Terra & Co. Organic Crew Tee', false, 20],
+        ['Vireo Active Recycled Running Jacket. Eco-friendly, planet-positive fabric. Made with recycled polyester. Carbon neutral delivery.', 'https://shop.example.com/vireo-running-jacket', 'Vireo Active Recycled Running Jacket', false, 2]
+      ];
+      for (const [text, url, title, fromImage, hoursAgo] of items) {
+        const r = normaliseAnalysis(demo.demoAnalyze({ text: fromImage ? 'bottle' : text }), null);
+        r.demo = true; r.mode = 'shopper';
+        const h = store.add('history', { ...historyRecord(u.id, 'shopper', { mode: 'shopper', url, title, text, image: fromImage }, r), createdAt: now - hoursAgo * H });
+        if (!fromImage) store.add('saved', { owner: u.id, profile: 'shopper', url, title, subject: r.subject, score: r.green_score, band: r.band, summary: r.summary, mode: 'shopper', checkId: h.id, createdAt: now - hoursAgo * H, expiresAt: now + (hoursAgo > 10 ? 4 : 12) * 86400000 });
+      }
+    } else {
+      const ads = [
+        ['Introducing our 100% sustainable, eco-friendly sneakers. Natural, chemical-free and carbon neutral, so you can run green.', 26],
+        ['Our crew tee is made with 100% GOTS-certified organic cotton (licence DEMO-1042), dyed with OEKO-TEX Standard 100 tested dyes. Details and certificates: scan the QR code.', 3]
+      ];
+      for (const [text, hoursAgo] of ads) {
+        const r = normaliseAdvertiser(demo.demoAdvertiser({ text }), null);
+        r.demo = true; r.mode = 'advertiser';
+        const h = store.add('history', { ...historyRecord(u.id, 'advertiser', { mode: 'advertiser', url: '', title: 'Ad check', text }, r), createdAt: now - hoursAgo * H });
+        if (hoursAgo > 10) store.add('saved', { owner: u.id, profile: 'advertiser', url: '', title: 'Ad check', subject: text.slice(0, 60) + '…', score: r.credibility_score, band: r.band, summary: r.summary, mode: 'advertiser', checkId: h.id, createdAt: now - hoursAgo * H, expiresAt: now + 6 * 86400000 });
+      }
+    }
+  }
+}
+seedDemoAccounts();
+app.get('/api/demo-accounts', (req, res) => res.json(DEMO_ACCOUNTS.map(({ password, ...a }) => ({ ...a, password }))));
 
 app.listen(PORT, () => {
   console.log(`\n  Labelled is running: http://localhost:${PORT}`);

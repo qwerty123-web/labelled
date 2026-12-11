@@ -8,11 +8,38 @@
   const esc = R.esc;
 
   let S = { lang: 'en', theme: 'light', mode: 'shopper', activation: true, voice: false, expiry: 30, server: 'http://localhost:3000' };
-  chrome.storage.sync.get(S, (v) => { S = { ...S, ...v }; });
-  chrome.storage.onChanged.addListener((ch) => {
+  let AUTH = null; // { token, user, profile } shared with the Labelled website after login
+  chrome.storage.sync.get(S, (v) => { S = { ...S, ...v }; linkWebsite(); });
+  chrome.storage.local.get({ auth: null }, (v) => { AUTH = v.auth; if (AUTH && AUTH.profile) S.mode = AUTH.profile; });
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === 'local' && ch.auth) { AUTH = ch.auth.newValue || null; if (AUTH && AUTH.profile) S.mode = AUTH.profile; drawMode(); return; }
     for (const k in ch) S[k] = ch[k].newValue;
+    if (AUTH && AUTH.profile) S.mode = AUTH.profile;
     if (panelEl) panelEl.setAttribute('data-theme', S.theme);
+    drawMode();
   });
+  function setMode(mode) {
+    S.mode = mode;
+    if (AUTH) { AUTH = { ...AUTH, profile: mode }; chrome.storage.local.set({ auth: AUTH }); }
+    chrome.storage.sync.set({ mode });
+    drawMode();
+  }
+
+  // ---------- link with the Labelled website (same account, same profile) ----------
+  function linkWebsite() {
+    let origin = '';
+    try { origin = new URL(S.server).origin; } catch (e) { return; }
+    if (location.origin !== origin) return;
+    document.documentElement.dataset.labelledExt = '1';
+    window.addEventListener('message', (e) => {
+      if (e.source !== window || e.origin !== origin || !e.data || !e.data.__labelled) return;
+      const m = e.data;
+      if (m.__labelled === 'auth' && m.token) chrome.storage.local.set({ auth: { token: m.token, user: m.user || null, profile: m.profile || 'shopper' } });
+      else if (m.__labelled === 'logout') chrome.storage.local.remove('auth');
+      else if (m.__labelled === 'profile' && AUTH) chrome.storage.local.set({ auth: { ...AUTH, profile: m.profile } });
+    });
+    window.postMessage({ __labelledExt: 'ready' }, origin);
+  }
   const t = (k, v) => I.t(S.lang, k, v);
 
   // Words and phrases that get a "simple words" tooltip on double-click
@@ -44,7 +71,7 @@
     return new Promise((resolve, reject) => {
       chrome.runtime.sendMessage({ type: 'api', path, method, body }, (res) => {
         if (chrome.runtime.lastError) return reject(new Error(t('error_server')));
-        if (!res || !res.ok) return reject(new Error(res && res.error === 'server' ? t('error_server') : (res && res.error) || t('error_generic')));
+        if (!res || !res.ok) return reject(new Error(res && res.error === 'server' ? t('error_server') : res && res.error === 'login' ? t('login_needed') : (res && res.error) || t('error_generic')));
         resolve(res.data);
       });
     });
@@ -64,21 +91,27 @@
       <div class="lbx-head">
         <div class="lbx-logo">${R.LOGO}</div><div class="lbx-title">Labelled</div>
         <span class="lbx-live"><i></i>Live</span>
-        <button class="lbx-mode" title="${esc(t('set_mode'))}"></button>
+        <span class="lbx-who" hidden></span>
+        <button class="lbx-mode"></button>
         <button class="lbx-x" aria-label="${esc(t('act_close'))}">×</button>
       </div>
       <div class="lbx-body"></div>
-      <div class="lbx-foot"><span>${esc(t('tagline'))}</span><a data-open="/#/locker">${esc(t('nav_locker'))}</a></div>`;
+      <div class="lbx-foot"><span>${esc(t('tagline_main'))}</span><a data-open="${S.mode === 'advertiser' ? '/#/past' : '/#/locker'}">${esc(t(S.mode === 'advertiser' ? 'nav_past' : 'nav_locker'))}</a></div>`;
     shadow.appendChild(panelEl);
     const modeBtn = panelEl.querySelector('.lbx-mode');
-    const drawMode = () => { modeBtn.textContent = S.mode === 'advertiser' ? t('mode_advertiser') : t('mode_shopper'); };
     drawMode();
-    modeBtn.onclick = () => { S.mode = S.mode === 'advertiser' ? 'shopper' : 'advertiser'; chrome.storage.sync.set({ mode: S.mode }); drawMode(); };
+    modeBtn.onclick = () => setMode(S.mode === 'advertiser' ? 'shopper' : 'advertiser');
     panelEl.querySelector('.lbx-x').onclick = closePanel;
     panelEl.querySelector('[data-open]').onclick = (e) => bg({ type: 'openTab', url: e.target.dataset.open });
     R.bindTabs(panelEl);
     makeDraggable(panelEl, panelEl.querySelector('.lbx-head'));
     return panelEl;
+  }
+  function drawMode() {
+    const b = panelEl && panelEl.querySelector('.lbx-mode');
+    if (b) { b.textContent = S.mode === 'advertiser' ? t('mode_advertiser') : t('mode_shopper'); b.title = t('profile_label'); }
+    const who = panelEl && panelEl.querySelector('.lbx-who');
+    if (who) { who.textContent = AUTH && AUTH.user ? AUTH.user.name.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase() : ''; who.hidden = !(AUTH && AUTH.user); who.title = AUTH && AUTH.user ? AUTH.user.name : ''; }
   }
   function closePanel() {
     if (panelEl) panelEl.remove();
@@ -138,7 +171,9 @@
     const body = panelBody();
     body.innerHTML = data.mode === 'advertiser' ? R.advertiser(data, t) : R.analysis(data, t);
     body.scrollTop = 0;
-    let snapshotId = null;
+    const live = panelEl.querySelector('.lbx-live');
+    if (live) { live.innerHTML = `<i${data.demo ? ' style="background:rgba(255,255,255,.55)"' : ''}></i>${data.demo ? 'Demo' : 'Live'}`; }
+    let snapshotId = null, snapshotHash = null;
     const takeSnapshot = async () => {
       if (snapshotId) return snapshotId;
       host.style.visibility = 'hidden';
@@ -147,6 +182,7 @@
       host.style.visibility = 'visible';
       const snap = await api('/api/snapshots', 'POST', { url: location.href, title: document.title, text: ctx.text || '', analysis: data, image: ctx.image || (cap.ok ? cap.dataUrl : null), source: 'extension' });
       snapshotId = snap.id;
+      snapshotHash = { hash: snap.hash, at: snap.createdAt };
       return snapshotId;
     };
     body.querySelectorAll('[data-action]').forEach(btn => {
@@ -154,7 +190,7 @@
         const a = btn.dataset.action;
         try {
           if (a === 'save') {
-            await api('/api/saved', 'POST', { url: location.href, title: document.title, subject: data.subject || document.title, score: data.mode === 'advertiser' ? data.credibility_score : data.green_score, band: data.band, summary: data.summary, mode: data.mode, days: S.expiry });
+            await api('/api/saved', 'POST', { url: location.href, title: document.title, subject: data.subject || document.title, score: data.mode === 'advertiser' ? data.credibility_score : data.green_score, band: data.band, summary: data.summary, mode: data.mode, days: S.expiry, checkId: data.checkId || null });
             panelToast(t('saved_ok'));
           } else if (a === 'snapshot') {
             await takeSnapshot(); panelToast(t('snapshot_ok'));
@@ -164,10 +200,12 @@
             const draft = await api('/api/complaint', 'POST', { snapshotId: id, lang: S.lang });
             bg({ type: 'openTab', url: '/#/locker?draft=' + draft.id });
             btn.disabled = false;
-          } else if (a === 'email' || a === 'whatsapp') {
-            const score = data.mode === 'advertiser' ? data.credibility_score : data.green_score;
-            const msg = `Labelled: ${data.subject || document.title}\n${t(data.mode === 'advertiser' ? 'credibility_score' : 'green_score')}: ${score ?? '-'}/100 (${t('band_' + data.band)})\n${data.summary || ''}\n${location.href}`;
-            window.open(a === 'email' ? `mailto:?subject=${encodeURIComponent('Labelled: ' + (data.subject || ''))}&body=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+          } else if (a === 'whatsapp' || a === 'gmail' || a === 'pdf') {
+            btn.disabled = true;
+            const meta = { url: location.href, title: document.title, text: ctx.text || '', fromImage: !!ctx.image, when: Date.now(), user: AUTH && AUTH.user ? AUTH.user.name : '', snapshot: snapshotHash };
+            const r = await api('/api/reports', 'POST', { data, meta });
+            bg({ type: 'openTab', url: '/#/report?r=' + r.id + '&via=' + a });
+            btn.disabled = false;
           } else if (a === 'speak') {
             speak(R.speechText(data, t));
           } else if (a === 'copyRewrite') {
@@ -241,7 +279,7 @@
     if (bannerEl) bannerEl.remove();
     bannerEl = document.createElement('div');
     bannerEl.className = 'lbx-banner';
-    bannerEl.innerHTML = `<span class="lbx-logo" style="width:24px;height:24px;border-radius:7px;background:#17663d;display:flex;align-items:center;justify-content:center">${R.LOGO}</span>
+    bannerEl.innerHTML = `<span class="lbx-logo">${R.LOGO}</span>
       <b>${esc(t('select_hint'))}</b>
       <button data-m="text" class="on">${esc(t('select_text'))}</button>
       <button data-m="area">${esc(t('select_area'))}</button>
