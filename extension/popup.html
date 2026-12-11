@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="lb-root">
+  <header class="ph">
+    <img src="icons/icon48.png" width="32" height="32" alt="">
+    <div><b>Labelled</b><div class="sub" id="tagline"></div></div>
+    <span class="status" id="status"></span>
+  </header>
+  <div class="seg" id="modeSeg">
+    <button data-mode="shopper"></button>
+    <button data-mode="advertiser"></button>
+  </div>
+  <button class="big" id="startBtn"></button>
+  <ol class="how" id="how"></ol>
+  <div class="rows">
+    <label class="r"><span id="lLang"></span><select id="lang"></select></label>
+    <label class="r"><span id="lTheme"></span><select id="theme"></select></label>
+    <label class="r"><span id="lAct"></span><input type="checkbox" id="activation"></label>
+    <label class="r"><span id="lVoice"></span><input type="checkbox" id="voice"></label>
+    <label class="r col"><span id="lServer"></span><input id="server" class="inp" placeholder="http://localhost:3000"></label>
+  </div>
+  <div class="links">
+    <a data-go="/#/">Website</a>
+    <a data-go="/#/locker" id="aLocker"></a>
+    <a data-go="/#/saved" id="aSaved"></a>
+    <a data-go="/#/guide" id="aGuide"></a>
+  </div>
+  <script src="i18n.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

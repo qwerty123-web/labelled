@@ -1,0 +1,18 @@
+{
+  "name": "labelled-server",
+  "version": "1.0.0",
+  "description": "Labelled: simplify and verify sustainability claims. Server for the website and Chrome extension.",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node server.js --demo",
+    "sync": "node scripts/sync.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

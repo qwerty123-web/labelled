@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Labelled: Is it really green?",
+  "short_name": "Labelled",
+  "version": "1.0.0",
+  "description": "Simplify and verify sustainability claims on any website. Double-click to get a Green Score with evidence.",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Labelled", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage", "contextMenus", "activeTab", "tabs"],
+  "host_permissions": ["<all_urls>"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["i18n.js", "render.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["ui.css", "panel.css", "icons/icon48.png"], "matches": ["<all_urls>"] }
+  ],
+  "commands": {
+    "start-selection": {
+      "suggested_key": { "default": "Alt+Shift+L" },
+      "description": "Start Labelled: select something to check"
+    }
+  }
+}

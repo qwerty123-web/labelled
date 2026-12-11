@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Labelled · Is it really green?</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="lb-root">
+  <header class="topbar">
+    <a class="brand" href="#/"><img src="assets/logo.svg" alt="" width="34" height="34"><span>Labelled</span></a>
+    <nav class="nav" id="nav"></nav>
+    <div class="top-right">
+      <select id="langSel" class="select" aria-label="Language"></select>
+      <button id="themeBtn" class="icon-btn" aria-label="Theme" title="Light / Dark"></button>
+      <a class="btn btn-primary hide-sm" id="dlBtn" href="downloads/labelled-extension.zip" download></a>
+    </div>
+  </header>
+  <div id="demoBar" class="demo-bar" hidden></div>
+  <main id="app"></main>
+  <div id="toast" class="toast" hidden></div>
+  <div id="modal" class="modal" hidden><div class="modal-box"><button class="modal-x" id="modalX" aria-label="Close">×</button><div id="modalBody"></div></div></div>
+
+  <script src="i18n.js"></script>
+  <script src="render.js"></script>
+  <script src="vendor/jsQR.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
