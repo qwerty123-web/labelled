@@ -2,8 +2,8 @@
 
 Labelled simplifies and verifies sustainability claims anywhere: product pages, ads, news articles and real product labels. One account has two profiles, switched with the toggle at the top right:
 
-- **User** (shoppers and readers) gets an **A to E Green rating** with simple explanations, linked evidence, a Verify map, brand history warnings and better options.
-- **Advertiser** (brands) gets an **A to E Credibility rating**, what to fix, an honest AI rewrite, and the certifications or steps that would make their claims credible.
+- **User** (shoppers and readers) gets a **Green rating out of 5 stars** with simple explanations, linked evidence, a Verify map, brand history warnings and better options.
+- **Advertiser** (brands) gets a **Credibility rating out of 5 stars**, what to fix, an honest AI rewrite, and the certifications or steps that would make their claims credible.
 
 Each profile keeps its own checks, saved items, snapshots and drafts.
 
@@ -26,6 +26,8 @@ npm start
 Open **http://localhost:3000**. You land on the login page.
 
 **No API key or no internet?** Run `npm run demo` (or start without a key). Labelled runs in **demo mode** with sample results, so the demo never breaks on stage. A yellow bar shows when demo mode is on. Demo mode only spots vague green words; present only live results as real verification.
+
+**Sign-up says the server is an older version?** An old Labelled server is still running. Close every terminal running Labelled (or press Ctrl+C in each), then run `npm run demo` again in the new folder. If port 3000 is busy, the new server now says so instead of failing silently.
 
 ### Demo accounts (one click on the login page)
 
@@ -64,7 +66,7 @@ If you deploy the server somewhere else, change **Server address** in the extens
 
 ### Sharing as a PDF report
 
-**WhatsApp PDF**, **Gmail PDF** and **Download PDF** build a full A4 report: product or ad details, source link, who checked it and when, the A to E rating and score breakdown, every claim with its meaning, result, rule checked, evidence links and effect, the rating map, the evidence list, brand history, better options and terms. Links in the PDF are clickable, and it works in all 6 languages.
+**WhatsApp PDF**, **Gmail PDF** and **Download PDF** build a full A4 report: product or ad details, source link, who checked it and when, the star rating and score breakdown, every claim with its meaning, result, rule checked, evidence links and effect, the rating map, the evidence list, brand history, better options and terms. Links in the PDF are clickable, and it works in all 6 languages.
 
 - On a phone, the share sheet opens with the PDF attached: pick WhatsApp or Gmail.
 - On a laptop, the PDF downloads and WhatsApp Web or a Gmail draft opens; attach the downloaded file.
@@ -85,7 +87,8 @@ If you deploy the server somewhere else, change **Server address** in the extens
 
 ```
 Score (0-100) = claim clarity (20) + independent proof (35) + meets standards (25) + brand record (20)
-Rating:  A 80+ · B 65-79 · C 50-64 · D 35-49 · E below 35
+Stars = score / 20, rounded to the nearest half star (42/100 = 2 stars)
+Labels: 4.5+ Strong proof · 3.5-4 Good proof · 2.5-3 Some proof · 1.5-2 Weak proof · 0-1 Little or no proof
 ```
 
 **Verify map:** each claim is linked to the part of the rating it moved.
@@ -116,7 +119,7 @@ extension/ manifest.json, background.js, content.js, popup.*, panel.css, icons/
 ## 7. Demo tips for judges
 
 1. Click **Demo user** on the login page. Walk through **How to use** with **Listen**.
-2. Open a shopping page, **double-click**, select the product's green claims → A to E rating, then **Evidence** and **Verify**.
+2. Open a shopping page, **double-click**, select the product's green claims → star rating, then **Evidence** and **Verify**.
 3. Double-click **"carbon neutral"** or **"GOTS"** → simple-words card.
 4. Click **Snapshot**, then **Draft complaint** → opens the Proof Locker with an editable complaint.
 5. Switch to **Advertiser** (top right) and check an ad → Credibility rating and honest rewrite. Note the data is separate.

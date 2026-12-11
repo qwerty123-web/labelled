@@ -106,7 +106,7 @@ a.lb-ev:hover { text-decoration: underline; }
 .lb-edge.total { stroke: var(--lb-navy); opacity: .45; }
 .lb-svg-t { font-size: 12.5px; fill: var(--lb-fg); font-family: inherit; }
 .lb-svg-h { font-size: 10.5px; font-weight: 800; letter-spacing: .5px; fill: var(--lb-muted); font-family: inherit; text-transform: uppercase; }
-.lb-svg-grade { font-size: 30px; font-weight: 800; fill: #fff; font-family: inherit; }
+.lb-svg-grade { font-size: 21px; font-weight: 800; fill: #fff; font-family: inherit; }
 .lb-svg-gs { font-size: 11px; font-weight: 700; fill: #fff; font-family: inherit; opacity: .92; }
 .lb-map-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--lb-muted); margin-top: 6px; }
 .lb-map-key span { display: inline-flex; align-items: center; gap: 6px; }
@@ -181,3 +181,18 @@ a.lb-ev:hover { text-decoration: underline; }
 .lb-logo-mini svg { width: 24px; height: 24px; }
 .lb-tag-sm { font-size: 10.5px; font-weight: 700; background: var(--lb-card); border: 1px solid var(--lb-border); border-radius: 6px; padding: 1px 6px; color: var(--lb-muted); }
 .lb-tip-label { font-size: 10.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--lb-navy); margin-top: 8px; }
+
+/* star rating (one green) */
+.lb-stars { position: relative; display: inline-block; line-height: 1; font-size: 15px; letter-spacing: 1px; white-space: nowrap; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif; }
+.lb-stars.lg { font-size: 30px; letter-spacing: 2px; }
+.lb-stars-bg { color: #d3e3d8; }
+.lb-stars-fg { position: absolute; left: 0; top: 0; overflow: hidden; color: var(--lb-accent); }
+[data-theme="dark"] .lb-stars-bg, .lb-root[data-theme="dark"] .lb-stars-bg { color: #2a3a31; }
+.lb-starbadge { display: inline-flex; align-items: center; gap: 3px; background: var(--lb-accent); color: #fff; font-weight: 800; font-size: 13px; border-radius: 8px; padding: 4px 8px; white-space: nowrap; flex-shrink: 0; }
+.lb-starbadge.sm { font-size: 12px; padding: 3px 7px; }
+.lb-rating-main { display: flex; align-items: center; gap: 14px; }
+.lb-rating-stars { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.lb-rating-num { font-size: 14px; color: var(--lb-muted); }
+.lb-rating-num b { font-size: 26px; color: var(--lb-fg); }
+.lb-rating-name { font-size: 16px; font-weight: 800; }
+.lb-rating-name .lb-rating-score { font-weight: 500; }

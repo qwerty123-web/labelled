@@ -37,8 +37,8 @@ a { color: var(--lb-navy); }
 /* ---------- login / sign up ---------- */
 .auth { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100vh; }
 .auth-band { background: var(--g); color: #fff; padding: 44px 64px; display: flex; flex-direction: column; gap: 30px; position: sticky; top: 0; height: 100vh; box-sizing: border-box; }
-.auth-brand { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 800; letter-spacing: -.3px; }
-.auth-brand img { width: 40px; height: 40px; }
+.auth-brand { display: flex; align-items: center; gap: 14px; font-size: 32px; font-weight: 800; letter-spacing: -.6px; }
+.auth-brand img { width: 60px; height: 60px; }
 .auth-band h1 { font-size: 42px; line-height: 1.08; letter-spacing: -1px; margin: auto 0 0; max-width: 30rem; }
 .auth-points { list-style: none; margin: 0 0 auto; padding: 0; display: flex; flex-direction: column; gap: 16px; font-size: 17px; color: #dcebe1; max-width: 30rem; }
 .auth-points li { display: flex; gap: 14px; align-items: center; }
@@ -74,8 +74,8 @@ a { color: var(--lb-navy); }
 /* ---------- app shell ---------- */
 .shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
 .side { background: var(--side); color: var(--lb-fg); border-right: 1px solid var(--lb-border); display: flex; flex-direction: column; gap: 6px; padding: 20px 14px 16px; position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto; z-index: 30; }
-.side-brand { display: flex; align-items: center; gap: 10px; color: var(--lb-fg); font-weight: 800; font-size: 21px; letter-spacing: -.3px; padding: 0 6px 14px; text-decoration: none; }
-.side-brand img { width: 34px; height: 34px; }
+.side-brand { display: flex; align-items: center; gap: 12px; color: var(--lb-fg); font-weight: 800; font-size: 27px; letter-spacing: -.5px; padding: 2px 6px 16px; text-decoration: none; }
+.side-brand img { width: 46px; height: 46px; }
 .side-new { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--g); border: 1px solid var(--g); color: #fff; font: inherit; font-weight: 700; font-size: 14px; padding: 11px; border-radius: 12px; cursor: pointer; margin-bottom: 12px; text-decoration: none; }
 .side-new:hover { filter: brightness(1.1); }
 .side-nav { display: flex; flex-direction: column; gap: 2px; }
@@ -265,12 +265,14 @@ html .rp-host.lb-root, html .rpv-paper.lb-root { --lb-bg: #ffffff; --lb-fg: #162
 .rp > *:not(.rp-head) { margin-left: 44px; margin-right: 44px; }
 .rp a { color: #17663d; text-decoration: underline; text-underline-offset: 2px; }
 .rp-head { display: flex; justify-content: space-between; align-items: center; background: #17663d; color: #fff; padding: 18px 44px; }
-.rp-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; }
-.rp-brand img { width: 32px; height: 32px; }
+.rp-brand { display: flex; align-items: center; gap: 12px; font-size: 24px; font-weight: 800; }
+.rp-brand img { width: 40px; height: 40px; }
 .rp-head-r { text-align: right; display: flex; flex-direction: column; font-size: 12px; }
 .rp-head-r b { font-size: 15px; }
 .rp-hero { display: flex; gap: 18px; align-items: center; margin-top: 26px; }
-.rp-grade { width: 78px; height: 78px; border-radius: 14px; color: #fff; font-size: 44px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none; }
+.rp-grade { width: 92px; height: 78px; border-radius: 14px; background: #17663d; color: #fff; font-size: 34px; font-weight: 800; display: flex; align-items: baseline; justify-content: center; padding-top: 18px; box-sizing: border-box; flex: none; }
+.rp-grade small { font-size: 15px; font-weight: 700; opacity: .85; }
+.rp-starsrow { margin: 4px 0 2px; }
 .rp-k { font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: #5e6b64; }
 .rp-hero h1 { margin: 2px 0 2px; font-size: 22px; line-height: 1.25; }
 .rp-meta { color: #5e6b64; font-size: 12.5px; }
@@ -311,7 +313,7 @@ html .rp-host.lb-root, html .rpv-paper.lb-root { --lb-bg: #ffffff; --lb-fg: #162
 .rp-box { border: 1px solid #e1ebe5; border-radius: 10px; padding: 10px 12px; }
 .rp-box.warn { border-color: #e9d3a5; background: #fdf8ec; }
 .rp-alt { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid #e1ebe5; }
-.rp-gt { width: 28px; height: 28px; border-radius: 7px; color: #fff; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.rp-gt { border-radius: 7px; background: #17663d; color: #fff; font-weight: 800; font-size: 12px; padding: 4px 8px; white-space: nowrap; flex: none; }
 .rp-term { padding: 4px 0; font-size: 12.5px; }
 .rp-steps { padding-left: 20px; font-size: 12.5px; }
 .rp-note { margin-top: 22px; background: #f6f9f7; border: 1px solid #e1ebe5; border-radius: 8px; padding: 10px 12px; font-size: 11.5px; color: #5e6b64; }
@@ -319,11 +321,16 @@ html .rp-host.lb-root, html .rpv-paper.lb-root { --lb-bg: #ffffff; --lb-fg: #162
 /* report page (opened from the extension's share buttons) */
 .rpv { min-height: 100vh; background: var(--page); }
 .rpv-top { display: flex; align-items: center; gap: 12px; padding: 14px 28px; background: var(--g); color: #fff; }
-.rpv-brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 800; font-size: 20px; text-decoration: none; }
-.rpv-brand img { width: 32px; height: 32px; }
+.rpv-brand { display: flex; align-items: center; gap: 12px; color: #fff; font-weight: 800; font-size: 25px; text-decoration: none; }
+.rpv-brand img { width: 42px; height: 42px; }
 .rpv-main { max-width: 900px; margin: 0 auto; padding: 24px 16px 80px; display: flex; flex-direction: column; gap: 18px; }
 .rpv-card h1 { margin: 0 0 4px; font-size: 22px; }
 .rpv-card p { margin: 0 0 14px; color: var(--lb-muted); }
 .rpv-paper { background: #fff; border: 1px solid var(--lb-border); border-radius: 12px; overflow-x: auto; box-shadow: 0 6px 20px rgba(20, 40, 30, .06); }
 .rpv-paper .rp { margin: 0 auto; }
 .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; display: inline-block; animation: lb-spin .8s linear infinite; }
+
+.ccard-stars { line-height: 1; }
+.chat-logo img { width: 34px; height: 34px; }
+
+.demo-bar.bar-error { background: #fbeced; color: #b4232c; border-color: #f2cfd2; font-weight: 600; }

@@ -157,7 +157,7 @@ function historyRecord(owner, profile, { mode, url, title, text, image }, result
 
 // ---------- API ----------
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, demo: !hasKey(), model: hasKey() ? MODEL : 'demo' });
+  res.json({ ok: true, version: 3, demo: !hasKey(), model: hasKey() ? MODEL : 'demo' });
 });
 
 app.post('/api/analyze', wrap(async (req, res) => {
@@ -351,7 +351,19 @@ function seedDemoAccounts() {
 seedDemoAccounts();
 app.get('/api/demo-accounts', (req, res) => res.json(DEMO_ACCOUNTS.map(({ password, ...a }) => ({ ...a, password }))));
 
-app.listen(PORT, () => {
+// Unknown API paths and unexpected errors always answer in JSON, so the website can show a clear message
+app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+app.use((err, req, res, next) => { console.error('[error]', err.message); res.status(500).json({ error: err.message || 'server_error' }); });
+
+const server = app.listen(PORT, () => {
   console.log(`\n  Labelled is running: http://localhost:${PORT}`);
   console.log(hasKey() ? `  Live mode with ${MODEL} + web search\n` : '  DEMO mode (no ANTHROPIC_API_KEY): sample results\n');
+});
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`\n  Port ${PORT} is already in use. An older Labelled server is probably still running.`);
+    console.error('  Close that window (or press Ctrl+C in it), then run this command again.\n');
+    process.exit(1);
+  }
+  throw e;
 });

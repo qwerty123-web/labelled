@@ -10,10 +10,7 @@
   const fmt = (ms, lang) => new Date(ms || Date.now()).toLocaleString((lang === 'en' ? 'en' : lang) + '-IN', { dateStyle: 'medium', timeStyle: 'short' });
   const arrow = (dir) => dir > 0 ? '↑' : dir < 0 ? '↓' : '–';
 
-  function scale(score) {
-    const g = R.gradeOf(score);
-    return `<div class="rp-b rp-scale">${R.GRADES.map(([L, , c]) => `<span style="background:${c};opacity:${L === g.letter ? 1 : .25}">${L}</span>`).join('')}</div>`;
-  }
+  function scale() { return ''; }
 
   function facts(t, d, meta) {
     const rows = [];
@@ -40,11 +37,12 @@
     const g = R.gradeOf(score);
     const label = score == null ? t('band_none') : t((kind === 'advertiser' ? 'gradeadv_' : 'grade_') + g.letter);
     return `<div class="rp-b rp-hero">
-      <div class="rp-grade" style="background:${g.color}">${g.letter}</div>
+      <div class="rp-grade">${score == null ? '–' : g.stars.toFixed(1)}<small>/5</small></div>
       <div class="rp-hero-t">
         <div class="rp-k">${esc(t(kind === 'advertiser' ? 'rating_cred' : 'rating_green'))}</div>
         <h1>${esc(kind === 'advertiser' ? t('nav_ad_check') : (d.subject || ''))}</h1>
         ${kind === 'advertiser' ? '' : `<div class="rp-meta">${esc([d.category, d.brand].filter(Boolean).join(' · '))}</div>`}
+        ${score == null ? '' : `<div class="rp-starsrow">${R.starsHtml(score, 'lg')}</div>`}
         <div class="rp-rate"><b>${esc(label)}</b>${score == null ? '' : ` · ${score}/100 ${esc(t(kind === 'advertiser' ? 'credibility_score' : 'green_score'))}`}</div>
       </div></div>`;
   }
@@ -97,7 +95,7 @@
       h += `<h2 class="rp-b">${esc(t('better_title'))}</h2>`;
       alts.forEach(a => {
         const g = R.gradeOf(a.score_estimate);
-        h += `<div class="rp-b rp-alt">${a.score_estimate != null ? `<span class="rp-gt" style="background:${g.color}">${g.letter}</span>` : ''}<div><b>${R.safeUrl(a.url) ? link(a.url, a.name) : esc(a.name)}</b><div class="rp-small">${esc(a.why || '')}${a.certification ? ' · ' + esc(a.certification) : ''}${a.score_estimate != null ? ' · ' + esc(t('est_score')) + ' ' + a.score_estimate : ''}</div></div></div>`;
+        h += `<div class="rp-b rp-alt">${a.score_estimate != null ? `<span class="rp-gt">★ ${g.stars.toFixed(1)}</span>` : ''}<div><b>${R.safeUrl(a.url) ? link(a.url, a.name) : esc(a.name)}</b><div class="rp-small">${esc(a.why || '')}${a.certification ? ' · ' + esc(a.certification) : ''}${a.score_estimate != null ? ' · ' + esc(t('est_score')) + ' ' + a.score_estimate : ''}</div></div></div>`;
       });
     }
     if ((d.terms || []).length) {

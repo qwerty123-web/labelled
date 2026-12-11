@@ -41,7 +41,10 @@
     } catch (e) { throw new Error(t('error_server')); }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && data.error === 'login' && !path.startsWith('/api/auth/')) { logout(true); throw new Error(t('login_needed')); }
-    if (!res.ok) { const err = new Error(data.error || t('error_generic')); err.code = data.error; throw err; }
+    if (!res.ok) {
+      if (res.status === 404 && !data.error && path.startsWith('/api/')) { SERVER_OLD = true; const e = new Error(t('server_old')); e.code = 'server_old'; throw e; }
+      const err = new Error(data.error || t('error_generic')); err.code = data.error; throw err;
+    }
     return data;
   }
 
@@ -61,7 +64,7 @@
     bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     cursor: '<path d="m4 4 7 16 2.5-6.5L20 11z"/>',
-    grade: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 16l4-9 4 9M9.6 12.8h4.8"/>',
+    grade: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
@@ -117,8 +120,10 @@
   const langOptions = () => I.LANGS.map(l => `<option value="${l.code}" ${l.code === S.lang ? 'selected' : ''}>${l.name}</option>`).join('');
   function setLang(code) { S.lang = code; saveSettings(); document.documentElement.lang = code; ME ? route() : renderAuth(); }
 
-  api('/api/health').then(h => { DEMO = h.demo; showDemoBar(); }).catch(() => {});
-  function showDemoBar() { const b = $('#demoBar'); if (!b) return; b.hidden = !DEMO; b.textContent = t('demo_note'); }
+  // If an older Labelled server is still running, the new pages load but its API is missing. Say so clearly.
+  let SERVER_OLD = false;
+  api('/api/health').then(h => { DEMO = h.demo; SERVER_OLD = !h.version || h.version < 3; showDemoBar(); if (SERVER_OLD && !ME) renderAuth(); }).catch(() => {});
+  function showDemoBar() { const b = $('#demoBar'); if (!b) return; b.hidden = !DEMO && !SERVER_OLD; b.textContent = SERVER_OLD ? t('server_old') : t('demo_note'); b.classList.toggle('bar-error', SERVER_OLD); }
 
   // =====================================================================
   // Login / sign up
@@ -152,7 +157,7 @@
             ${field('email', 'f_email', 'email', 'autocomplete="email" maxlength="254" placeholder="you@example.com"')}
             ${field('password', 'f_password', 'password', `autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="6"`)}
             ${signup && A.role === 'advertiser' ? field('company', 'f_company', 'text', 'autocomplete="organization" maxlength="80"') : ''}
-            ${A.err ? `<div class="form-err" role="alert">${esc(A.err)}</div>` : ''}
+            ${A.err || SERVER_OLD ? `<div class="form-err" role="alert">${esc(SERVER_OLD ? t('server_old') : A.err)}</div>` : ''}
             <button class="btn btn-navy btn-lg btn-full" type="submit" ${A.busy ? 'disabled' : ''}>${esc(t(signup ? 'auth_create_btn' : 'auth_login_btn'))}</button>
             <p class="auth-switch">${esc(t(signup ? 'auth_have' : 'auth_new'))} <button type="button" class="link" data-mode="${signup ? 'login' : 'signup'}">${esc(t(signup ? 'auth_login' : 'auth_signup'))}</button></p>
           </form>
@@ -179,7 +184,7 @@
           const r = await api('/api/auth/signup', 'POST', { name: A.name, email: A.email, password: A.password, company: A.company, profile: A.role });
           A.busy = false; A.password = '';
           startSession(r.token, r.user, true);
-        } catch (err) { A.busy = false; A.err = t(err.code === 'exists' ? 'err_exists' : err.code === 'fields' ? 'err_fields' : 'error_generic'); if (err.code !== 'exists' && err.code !== 'fields') A.err = err.message; renderAuth(); }
+        } catch (err) { A.busy = false; A.err = err.code === 'exists' ? t('err_exists') : err.code === 'fields' ? t('err_fields') : err.message; renderAuth(); }
       } else {
         doLogin(A.email, A.password);
       }
@@ -355,7 +360,7 @@
     if (kind === 'pdf') { downloadBlob(entry.blob, entry.name); return; }
     const score = data.mode === 'advertiser' ? data.credibility_score : data.green_score;
     const subject = data.mode === 'advertiser' ? t('nav_ad_check') : (data.subject || '');
-    let msg = t('rp_wa_msg', { s: subject, g: R.gradeOf(score).letter, n: score == null ? '-' : score });
+    let msg = t('rp_wa_msg', { s: subject, g: score == null ? '-' : R.starsOf(score).toFixed(1) + '/5 ★', n: score == null ? '-' : score });
     if (meta.reportId) msg += '\n' + location.origin + '/#/report?r=' + meta.reportId;
     else if (!isLocal()) { try { const r = await api('/api/reports', 'POST', { data, meta }); msg += '\n' + location.origin + '/#/report?r=' + r.id; } catch (e) { /* link is optional */ } }
     if (isMobile() && navigator.canShare && navigator.canShare({ files: [entry.file] })) {
@@ -391,7 +396,7 @@
     } catch (e) { toast(e.message); }
   }
 
-  const emptyResult = () => `<div class="lb-root"><div class="lb-muted lb-small" style="margin-bottom:10px">${esc(t('legend_title'))}</div>${R.legend(t)}<div class="lb-scale" style="margin-top:14px">${R.GRADES.map(([L, , c]) => `<span class="on" style="--c:${c};box-shadow:none">${L}</span>`).join('')}</div></div>`;
+  const emptyResult = () => `<div class="lb-root"><div style="margin-bottom:12px">${R.starsHtml(0, 'lg')}</div><div class="lb-muted lb-small" style="margin-bottom:10px">${esc(t('legend_title'))}</div>${R.legend(t)}</div>`;
 
   // =====================================================================
   // Pages
@@ -406,7 +411,7 @@
     return `<button class="ccard" data-h="${esc(h.id)}">
       <div class="ccard-top"><div class="ccard-title">${esc(h.subject || h.title || '')}</div>${R.gradeTile(h.score)}</div>
       <div class="ccard-meta">${esc(sourceLabel(h))} · ${esc(fmtShort(h.createdAt))}</div>
-      <div class="ccard-bar"><div style="width:${h.score == null ? 0 : h.score}%;background:${g.color}"></div></div>
+      <div class="ccard-stars">${R.starsHtml(h.score)}</div>
       <div class="row" style="gap:6px">
         <span class="soft" style="--c:${g.color}">${esc(gradeLabel(h.score, h.mode))}</span>
         ${h.claimCount ? `<span class="soft soft-n">${esc(t(h.mode === 'advertiser' ? 'issues_n' : 'claims_n', { n: h.claimCount }))}</span>` : ''}
@@ -744,7 +749,7 @@
       box.innerHTML = `<div class="list">${items.map(s => {
         const days = Math.max(0, Math.ceil((s.expiresAt - Date.now()) / 86400000));
         const g = R.gradeOf(s.score);
-        const msg = `Labelled: ${s.subject}\n${g.letter} (${s.score ?? '-'}/100, ${gradeLabel(s.score, s.mode)})\n${s.summary || ''}\n${s.url || ''}`;
+        const msg = `Labelled: ${s.subject}\n${g.stars == null ? '-' : g.stars.toFixed(1)}/5 (${s.score ?? '-'}/100, ${gradeLabel(s.score, s.mode)})\n${s.summary || ''}\n${s.url || ''}`;
         return `<div class="item"><div class="item-head">
           ${R.gradeTile(s.score)}
           <div class="grow"><div class="item-title">${esc(s.subject || s.title)}</div>

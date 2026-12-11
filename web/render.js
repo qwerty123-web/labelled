@@ -10,16 +10,29 @@
   };
   const STATUS = ['confirmed', 'clear', 'vague', 'unconfirmed'];
 
-  // A to E rating, like an energy label
-  const GRADES = [['A', 80, '#1e7b45'], ['B', 65, '#5b9a2d'], ['C', 50, '#c99a14'], ['D', 35, '#d4731f'], ['E', 0, '#b8322a']];
-  function gradeOf(score) {
-    if (score == null) return { letter: '–', color: '#6b7a89' };
-    const g = GRADES.find(([, min]) => score >= min) || GRADES[GRADES.length - 1];
-    return { letter: g[0], color: g[2] };
+  // Star rating out of 5 (half stars), worked out from the 0-100 score
+  const GREEN = '#17663d';
+  const GRADES = [];
+  function starsOf(score) {
+    if (score == null) return null;
+    return Math.round(Math.max(0, Math.min(100, Number(score))) / 10) / 2;
   }
+  /** Rating band for a score. letter (A-E) is only used to pick the label text, e.g. "Weak proof". */
+  function gradeOf(score) {
+    const v = starsOf(score);
+    if (v == null) return { letter: '–', color: GREEN, stars: null };
+    const letter = v >= 4.5 ? 'A' : v >= 3.5 ? 'B' : v >= 2.5 ? 'C' : v >= 1.5 ? 'D' : 'E';
+    return { letter, color: GREEN, stars: v };
+  }
+  /** Five stars, filled to the rating (supports half stars). */
+  function starsHtml(score, size) {
+    const v = starsOf(score) || 0;
+    return `<span class="lb-stars ${size || ''}" role="img" aria-label="${v} / 5"><span class="lb-stars-bg">★★★★★</span><span class="lb-stars-fg" style="width:${v / 5 * 100}%">★★★★★</span></span>`;
+  }
+  /** Small badge with the star value, used on cards and lists. */
   function gradeTile(score, size) {
-    const g = gradeOf(score);
-    return `<span class="lb-grade-tile ${size === 'sm' ? 'sm' : ''}" style="background:${g.color}">${g.letter}</span>`;
+    const v = starsOf(score);
+    return `<span class="lb-starbadge ${size === 'sm' ? 'sm' : ''}">★ ${v == null ? '–' : v.toFixed(1)}</span>`;
   }
 
   // Official pages for the rules and standards we check against
@@ -83,20 +96,16 @@
     return `<div class="lb-error">${ICON.warn} <span>${esc(msg || t('error_generic'))}</span></div>`;
   }
 
-  /** Rating card: A to E grade, the 0-100 score, a short summary and the full A-E scale. */
+  /** Rating card: stars out of 5, the label, the 0-100 score and a short summary. */
   function ratingCard(t, d, kind, score) {
     const g = gradeOf(score);
     const labelKey = (kind === 'advertiser' ? 'gradeadv_' : 'grade_') + g.letter;
     return `<div class="lb-rating">
+      <div class="lb-score-label">${esc(t(kind === 'advertiser' ? 'rating_cred' : 'rating_green'))}</div>
       <div class="lb-rating-main">
-        <span class="lb-grade-big" style="background:${g.color}">${g.letter}</span>
-        <div class="lb-rating-txt">
-          <div class="lb-score-label">${esc(t(kind === 'advertiser' ? 'rating_cred' : 'rating_green'))}</div>
-          <div class="lb-rating-name">${esc(score == null ? t('band_none') : t(labelKey))}</div>
-          <div class="lb-rating-score">${score == null ? '' : `<b>${score}</b>/100 · ${esc(t(kind === 'advertiser' ? 'credibility_score' : 'green_score'))}`}</div>
-        </div>
+        ${score == null ? '' : `<div class="lb-rating-stars">${starsHtml(score, 'lg')}<span class="lb-rating-num"><b>${g.stars.toFixed(1)}</b>/5</span></div>`}
       </div>
-      ${score == null ? '' : `<div class="lb-scale">${GRADES.map(([L, , c]) => `<span class="${L === g.letter ? 'on' : ''}" style="--c:${c}">${L}</span>`).join('')}</div>`}
+      <div class="lb-rating-name">${esc(score == null ? t('band_none') : t(labelKey))}${score == null ? '' : `<span class="lb-rating-score"> · <b>${score}</b>/100 ${esc(t(kind === 'advertiser' ? 'credibility_score' : 'green_score'))}</span>`}</div>
       ${d.summary ? `<p class="lb-rating-sum">${esc(d.summary)}</p>` : ''}
     </div>`;
   }
@@ -221,9 +230,9 @@
         <text x="${fx + 10}" y="${y + 19.5}" class="lb-svg-t">${esc(trunc(t('part_' + k), 19))}</text>
         <text x="${fx + fw - 10}" y="${y + 19.5}" text-anchor="end" class="lb-svg-v">${v}/${max}</text>`;
     });
-    boxes += `<rect x="${gx}" y="${gy}" width="${gw}" height="72" rx="10" fill="${g.color}"/>
-      <text x="${gx + gw / 2}" y="${gy + 40}" text-anchor="middle" class="lb-svg-grade">${g.letter}</text>
-      <text x="${gx + gw / 2}" y="${gy + 60}" text-anchor="middle" class="lb-svg-gs">${d.green_score == null ? '' : d.green_score + '/100'}</text>`;
+    boxes += `<rect x="${gx}" y="${gy}" width="${gw}" height="72" rx="10" fill="${GREEN}"/>
+      <text x="${gx + gw / 2}" y="${gy + 38}" text-anchor="middle" class="lb-svg-grade">★ ${g.stars == null ? '–' : g.stars.toFixed(1)}</text>
+      <text x="${gx + gw / 2}" y="${gy + 58}" text-anchor="middle" class="lb-svg-gs">${d.green_score == null ? '' : d.green_score + '/100'}</text>`;
     const heads = `<text x="${cx0}" y="12" class="lb-svg-h">${esc(t('map_claim'))}</text><text x="${fx}" y="12" class="lb-svg-h">${esc(t('map_parts'))}</text><text x="${gx}" y="12" class="lb-svg-h">${esc(t('map_grade'))}</text>`;
     return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(t('map_title'))}">${heads}${edges}${boxes}</svg>
       <div class="lb-map-key"><span><i class="k up"></i>${esc(t('map_raises'))}</span><span><i class="k down"></i>${esc(t('map_lowers'))}</span><span><i class="k flat"></i>${esc(t('map_pending'))}</span></div>`;
@@ -382,11 +391,11 @@
     if (!d) return '';
     if (d.mode === 'advertiser') {
       const g = gradeOf(d.credibility_score);
-      return `${t('rating_cred')}: ${g.letter}. ${t('gradeadv_' + g.letter)}. ${d.credibility_score} / 100. ${d.summary || ''} ` + (d.issues || []).map(i => `${i.phrase}. ${i.problem}. ${t('fix_label')}: ${i.fix}.`).join(' ');
+      return `${t('rating_cred')}: ${t('star_speech', { n: g.stars })}. ${t('gradeadv_' + g.letter)}. ${d.credibility_score} / 100. ${d.summary || ''} ` + (d.issues || []).map(i => `${i.phrase}. ${i.problem}. ${t('fix_label')}: ${i.fix}.`).join(' ');
     }
     if (!d.has_claims) return t('no_claims');
     const g = gradeOf(d.green_score);
-    return `${t('rating_green')}: ${g.letter}. ${t('grade_' + g.letter)}. ${d.green_score} / 100. ${d.summary || ''} ` + (d.claims || []).map(c => `${c.text}. ${t('st_' + c.status)}. ${c.simple || ''}`).join(' ');
+    return `${t('rating_green')}: ${t('star_speech', { n: g.stars })}. ${t('grade_' + g.letter)}. ${d.green_score} / 100. ${d.summary || ''} ` + (d.claims || []).map(c => `${c.text}. ${t('st_' + c.status)}. ${c.simple || ''}`).join(' ');
   }
 
   /** Wire up tab switching inside a rendered result. */
@@ -401,5 +410,5 @@
     });
   }
 
-  root.LabelledRender = { analysis, advertiser, term, loading, errorBox, legend, bindTabs, speechText, esc, gradeOf, gradeTile, ruleLink, buildEvidence, effects, mapSvg, chartSvg, statusTag, host, safeUrl, ICON, LOGO, BAND_COLOR, GRADES, PARTS };
+  root.LabelledRender = { analysis, advertiser, term, loading, errorBox, legend, bindTabs, speechText, esc, gradeOf, gradeTile, starsOf, starsHtml, GREEN, ruleLink, buildEvidence, effects, mapSvg, chartSvg, statusTag, host, safeUrl, ICON, LOGO, BAND_COLOR, GRADES, PARTS };
 })(typeof window !== 'undefined' ? window : globalThis);
