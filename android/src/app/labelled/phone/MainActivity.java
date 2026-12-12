@@ -76,6 +76,8 @@ public class MainActivity extends Activity {
     private static final int PERM_CAMERA_WEB = 21;
     private static final int PERM_CAMERA_PICK = 22;
     private static final int PROXY_PORT = 38451;
+    /** The hosted Labelled site (Netlify). Change it in the app if your site has another name. */
+    static final String DEFAULT_SERVER = "https://labelled-app.netlify.app";
     private static final int GREEN = 0xFF17663D;
 
     private SharedPreferences prefs;
@@ -96,7 +98,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(GREEN);
         prefs = getSharedPreferences("labelled", MODE_PRIVATE);
-        server = prefs.getString("server", null);
+        server = prefs.getString("server", DEFAULT_SERVER);
         tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
             @Override public void onInit(int status) { }
         });
@@ -139,9 +141,9 @@ public class MainActivity extends Activity {
         sub.setPadding(0, dp(8), 0, dp(28));
         box.addView(sub);
 
-        box.addView(text("Laptop address", 14, 0xFF10231A, true));
+        box.addView(text("Labelled address", 14, 0xFF10231A, true));
         final EditText input = new EditText(this);
-        input.setHint("e.g. 192.168.43.10:3000");
+        input.setHint(DEFAULT_SERVER.replaceFirst("^https?://", ""));
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setImeOptions(EditorInfo.IME_ACTION_GO);
@@ -178,12 +180,12 @@ public class MainActivity extends Activity {
         box.addView(go, blp);
 
         TextView help = text(
-            "How to connect\n\n"
-            + "1. Open Labelled on the laptop (the Windows app, or npm run demo).\n"
-            + "2. Put this phone and the laptop on the same Wi-Fi, or connect the laptop to this phone's hotspot.\n"
-            + "3. Type the laptop address shown in the Windows app (menu Labelled > Phone app: laptop address). "
-            + "On the npm server, run ipconfig on the laptop and use its IPv4 address with :3000.\n\n"
-            + "College Wi-Fi often blocks phones from reaching laptops. The phone hotspot always works.", 14, 0xFF5B6B62, false);
+            "Online (recommended)\n"
+            + "Type the Labelled website address, for example " + DEFAULT_SERVER.replaceFirst("^https?://", "") + ". "
+            + "Log in with the same account as on the website to see the same checks and saved items.\n\n"
+            + "Laptop on the same Wi-Fi\n"
+            + "Open Labelled on the laptop (Windows app or npm start), connect both to the same Wi-Fi or the phone's hotspot, "
+            + "and type the laptop address shown in the Windows app (menu Labelled > Phone app: laptop address), for example 192.168.43.10:3000.", 14, 0xFF5B6B62, false);
         help.setPadding(0, dp(28), 0, 0);
         box.addView(help);
 
@@ -217,16 +219,22 @@ public class MainActivity extends Activity {
         String s = raw == null ? "" : raw.trim();
         if (s.isEmpty()) return null;
         while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
-        if (!s.matches("(?i)^https?://.*")) s = "http://" + s;
+        if (!s.matches("(?i)^https?://.*")) {
+            String host = s.split("[/:]")[0];
+            boolean local = host.matches("\\d+\\.\\d+\\.\\d+\\.\\d+") || host.equalsIgnoreCase("localhost") || !host.contains(".");
+            s = (local ? "http://" : "https://") + s;
+        }
         Uri u = Uri.parse(s);
         if (u.getHost() == null) return null;
-        if (u.getPort() == -1 && s.startsWith("http://")) s = "http://" + u.getHost() + ":3000";
-        return s;
+        String h = u.getHost();
+        boolean ip = h.matches("\\d+\\.\\d+\\.\\d+\\.\\d+") || h.equalsIgnoreCase("localhost");
+        if (u.getPort() == -1 && s.startsWith("http://") && ip) s = "http://" + h + ":3000";
+        return s.replaceAll("/+$", "");
     }
 
     // ---------- the web app ----------
     private void openApp() {
-        startProxy();
+        if (!direct()) startProxy();
         final String target = server;
         final ProgressScreen wait = new ProgressScreen();
         pool.execute(new Runnable() { @Override public void run() {
@@ -244,7 +252,7 @@ public class MainActivity extends Activity {
                 if (web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web);
                 setContentView(web);
                 showingWeb = true;
-                web.loadUrl(localBase() + "/");
+                web.loadUrl(direct() ? server + "/" : localBase() + "/");
             } });
         } });
         wait.show();
@@ -252,7 +260,7 @@ public class MainActivity extends Activity {
 
     private String unreachable() {
         return "Could not reach Labelled at " + server.replaceFirst("^https?://", "")
-            + ". Check the laptop app is open and both are on the same Wi-Fi or hotspot.";
+            + (direct() ? ". Check the address and your internet connection." : ". Check the laptop app is open and both are on the same Wi-Fi or hotspot.");
     }
 
     /** Small "Connecting…" screen while the laptop is checked. */
@@ -275,6 +283,8 @@ public class MainActivity extends Activity {
     }
 
     private String localBase() { return "http://localhost:" + proxyPort; }
+    /** Hosted https sites load directly; a laptop on plain http goes through the local proxy. */
+    private boolean direct() { return server != null && server.startsWith("https://"); }
 
     private boolean isLocalProxy(Uri u) {
         String h = u.getHost();
@@ -283,7 +293,7 @@ public class MainActivity extends Activity {
 
     private boolean isLaptop(Uri u) {
         Uri s = Uri.parse(server);
-        int sp = s.getPort() == -1 ? 80 : s.getPort();
+        int sp = s.getPort() == -1 ? ("https".equals(s.getScheme()) ? 443 : 80) : s.getPort();
         int up = u.getPort() == -1 ? ("https".equals(u.getScheme()) ? 443 : 80) : u.getPort();
         return u.getHost() != null && u.getHost().equalsIgnoreCase(s.getHost()) && up == sp;
     }
@@ -427,6 +437,7 @@ public class MainActivity extends Activity {
                 Uri u = Uri.parse(url);
                 String sch = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
                 if ((sch.equals("http") || sch.equals("https")) && isLocalProxy(u)) return false;
+                if (direct() && sch.equals("https") && isLaptop(u)) return false;
                 if (sch.equals("http") && isLaptop(u)) {
                     String p = u.getEncodedPath() == null ? "/" : u.getEncodedPath();
                     if (u.getEncodedQuery() != null) p += "?" + u.getEncodedQuery();

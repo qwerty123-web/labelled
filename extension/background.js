@@ -61,8 +61,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         } catch (e) {
           return sendResponse({ ok: false, error: 'server' });
         }
-        const data = await res.json().catch(() => ({}));
+        let data = await res.json().catch(() => ({}));
         if (res.status === 401 && data.error === 'login') await chrome.storage.local.remove('auth');
+        // Hosted (Netlify): long AI checks run in the background; poll until the result is ready.
+        if (res.ok && data && data.job && Object.keys(data).length === 1) {
+          const started = Date.now();
+          const jobUrl = server + '/api/jobs/' + encodeURIComponent(data.job);
+          for (;;) {
+            if (Date.now() - started > 5 * 60000) return sendResponse({ ok: false, error: 'timeout' });
+            await new Promise(r => setTimeout(r, 2000));
+            let j;
+            try { j = await (await fetch(jobUrl, { headers })).json(); } catch (e) { continue; }
+            if (j.status === 'done') { data = j.result; break; }
+            if (j.status === 'error' || j.error) return sendResponse({ ok: false, error: j.error || 'error' });
+          }
+        }
         return sendResponse(res.ok ? { ok: true, data } : { ok: false, error: data.error || 'HTTP ' + res.status });
       }
       if (msg.type === 'capture') {

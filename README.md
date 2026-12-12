@@ -11,12 +11,38 @@ Labelled comes as:
 
 | Part | What it is | Folder |
 |---|---|---|
-| Website | The main app, served by the Labelled server | `web/`, `server/` |
+| Website | The main app; host it on Netlify (online, shared accounts) or run it locally | `web/`, `server/`, `netlify/` |
 | Chrome extension | Check claims on any shopping site with a double-click | `extension/` |
 | Windows app | One `Labelled.exe` that runs the server inside it, no Node needed | `desktop/` |
 | Android app | Phone app that connects to the laptop running Labelled | `android/` |
 
 Live checks use the **Claude API** or the **Gemini API** (with web search for evidence). Without a key, Labelled runs in **demo mode** with sample results.
+
+**One account everywhere:** when the website is hosted on Netlify, the phone app, the Chrome extension and the Windows app can all use it. Log in with the same email on any of them to see the same checks, saved items, snapshots and drafts. No laptop or shared Wi-Fi is needed.
+
+---
+
+## 0. Put it online with Netlify (recommended)
+
+1. Go to https://app.netlify.com → **Add new project** → **Import an existing project** → **GitHub** → pick this repo.
+2. Netlify reads `netlify.toml`, so leave the build settings as they are. Under **Project name**, use **labelled-app** if it is free (the phone app opens `https://labelled-app.netlify.app` by default; any other name works, you just type it once in the app).
+3. **Environment variables** → add `GEMINI_API_KEY` (or `ANTHROPIC_API_KEY`) → **Deploy**.
+4. Open `https://<your-name>.netlify.app/api/health`. It should show `"storage":"netlify"` and `"jobs":true` (and `"demo":false` if your key is set).
+
+How it works on Netlify:
+
+- `web/` is the website. `netlify/functions/api.mjs` runs the same API as the local server.
+- Accounts, checks and screenshots are stored in **Netlify Blobs** (built in; nothing to set up). Data stays across deploys.
+- Netlify stops normal function requests after about 10 seconds, but a live AI check with web search can take longer. So live checks, chat and complaint drafts run in a **background function** (`netlify/functions/job-background.mjs`, up to 15 minutes) and the website, app and extension wait for the result automatically.
+- Without an API key the hosted site runs in demo mode, and the demo accounts work.
+
+To point the other parts at the hosted site:
+
+| Part | Where to set the address |
+|---|---|
+| Phone app | Opens `https://labelled-app.netlify.app` by default. Otherwise type your address on the first screen, or later in **Settings > Labelled address**. |
+| Chrome extension | Popup → **Server address** → your Netlify address. Log in on that website in the same Chrome. |
+| Windows app | Menu **Labelled > API key for live mode** → set `LABELLED_SITE=https://<your-name>.netlify.app` → save → **Labelled > Restart**. |
 
 ---
 
@@ -97,16 +123,16 @@ npm run build:win      # output: desktop/dist/Labelled-win32-x64
 
 ## 4. Android app
 
-`web/downloads/Labelled.apk` (also at `http://<laptop-address>/downloads/Labelled.apk` while Labelled runs).
+`web/downloads/Labelled.apk` (on the hosted site: `https://<your-name>.netlify.app/downloads/Labelled.apk`).
 
-1. Open Labelled on the laptop (Windows app or `npm start`).
-2. Connect the laptop to the phone's hotspot (college Wi-Fi often blocks phone-to-laptop traffic), or put both on the same Wi-Fi.
-3. Find the laptop address: Windows app menu **Labelled > Phone app: laptop address**, or run `ipconfig` and use the IPv4 address with `:3000`.
-4. Install the APK on the phone (allow installs from this source; tap **Install anyway** if Play Protect warns), open it, type the address and tap **Connect**.
+Install it (allow installs from this source; tap **Install anyway** if Play Protect warns) and open it.
+
+- **Online (default):** it opens the hosted website, `https://labelled-app.netlify.app`. If your Netlify site has another name, type it on the first screen. Log in with the same account as on the website.
+- **Laptop instead:** type the laptop address (for example `192.168.43.10:3000`; see the Windows app menu **Labelled > Phone app: laptop address**, or `ipconfig`). Phone and laptop must be on the same Wi-Fi or the phone's hotspot.
 
 Works in the app: everything on the website, **live QR scanning** on the Scan page (allow the camera when asked), **Upload a file** (gallery, files or camera), PDF saved to Downloads/Labelled, WhatsApp/Gmail sharing with the PDF attached, and **Listen** (phone voice). Change the address in **Settings > Laptop address**.
 
-How the live camera works over Wi-Fi: browsers only allow the camera on https or localhost pages, so the app loads Labelled from a small connection inside the phone (http://localhost) that passes everything to the laptop.
+Live camera: the hosted site is https, so the camera works directly. For a laptop on plain http, browsers block the camera, so the app loads Labelled through a small connection inside the phone (http://localhost) that passes everything to the laptop.
 
 Build it yourself (Ubuntu/Debian, no Android Studio):
 
@@ -189,8 +215,10 @@ Safety rules built in:
 ## 8. Project structure
 
 ```
-server/     server.js (API, accounts, serves the website)
-            lib/claude.js (Claude and Gemini), prompts.js, demo.js (sample data), store.js (JSON storage)
+server/     app.js (the API), server.js (local server), netlify-env.js
+            lib/claude.js (Claude and Gemini), prompts.js, demo.js (sample data), store.js (file or Netlify Blobs storage)
+netlify/    functions/api.mjs (API on Netlify), functions/job-background.mjs (long AI checks)
+netlify.toml  Netlify settings (publish web/, functions, headers)
 web/        index.html, app.js, report.js (PDF report), styles.css, assets/ (logo), downloads/ (extension zip, APK)
             vendor/ (jsPDF, html2canvas, jsQR, pdf.js), plus shared i18n.js, render.js, ui.css
 extension/  manifest.json, background.js, content.js, popup.*, panel.css, icons/
@@ -215,6 +243,6 @@ android/    AndroidManifest.xml, src/ (MainActivity.java), res/ (icons), build.s
 
 - **Live QR scanning** (Scan page): point the camera at a QR code; it is found in about a second, with a green flash. Links are checked as product pages; plain text is checked as a claim. Works on the laptop (website and Windows app) and in the Android app. In a phone's normal browser over plain `http` the camera is blocked, so use the Android app or **Upload photo**.
 - Read-aloud uses the voices installed in the browser or phone. Hindi is common; other Indian languages depend on the device.
-- Data is stored in `server/data/db.json` (Windows app: `%APPDATA%\Labelled\data`). Delete it to reset everything; the demo accounts are recreated on the next start.
+- Data is stored in Netlify Blobs when hosted, in `server/data/db.json` when run locally, and in `%APPDATA%\Labelled\data` in the Windows app (unless it uses `LABELLED_SITE`). The demo accounts are recreated if missing.
 - Demo data uses fictional brands (Vireo Active, TerraFit, NorthLeaf, Terra & Co., Sunny Orchards).
 - Third-party libraries in `web/vendor/` keep their own licences (see the licence files there).

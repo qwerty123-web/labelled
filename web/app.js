@@ -45,7 +45,20 @@
       if (res.status === 404 && !data.error && path.startsWith('/api/')) { SERVER_OLD = true; const e = new Error(t('server_old')); e.code = 'server_old'; throw e; }
       const err = new Error(data.error || t('error_generic')); err.code = data.error; throw err;
     }
+    // Hosted (Netlify): long AI checks run in the background; wait for the result.
+    if (data && data.job && Object.keys(data).length === 1) return waitForJob(data.job);
     return data;
+  }
+  async function waitForJob(id) {
+    const started = Date.now();
+    while (Date.now() - started < 5 * 60000) {
+      await new Promise(r => setTimeout(r, Date.now() - started < 20000 ? 1500 : 3000));
+      let j;
+      try { j = await api('/api/jobs/' + encodeURIComponent(id)); } catch (e) { if (e.code === 'job_not_found') throw e; continue; }
+      if (j.status === 'done') return j.result;
+      if (j.status === 'error') throw new Error(j.error || t('error_generic'));
+    }
+    throw new Error(t('error_generic'));
   }
 
   // ---------- icons ----------

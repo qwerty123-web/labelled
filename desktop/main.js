@@ -9,6 +9,15 @@ const os = require('os');
 const ROOT = path.join(__dirname, '..');
 let win = null;
 let PORT = 3000;
+let SITE = '';   // online Labelled address from settings (LABELLED_SITE); empty = run the server in the app
+
+function readSetting(name) {
+  try {
+    const m = fs.readFileSync(settingsFile(), 'utf8').match(new RegExp('^[ \\t]*' + name + '[ \\t]*=[ \\t]*(\\S+)[ \\t\\r]*$', 'm'));
+    return m ? m[1].replace(/^["']|["']$/g, '').replace(/\/+$/, '') : '';
+  } catch { return ''; }
+}
+const home = () => SITE || `http://localhost:${PORT}`;
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -38,6 +47,9 @@ function settingsFile() {
       '# Leave both empty to use demo mode (sample results).',
       'GEMINI_API_KEY=',
       'ANTHROPIC_API_KEY=',
+      '# To use your online Labelled account instead (same data as the website and phone app),',
+      '# put the website address here, e.g. LABELLED_SITE=https://labelled-app.netlify.app',
+      'LABELLED_SITE=',
       ''
     ].join('\r\n'));
   }
@@ -84,8 +96,11 @@ function showPhoneInfo() {
 }
 
 function isLocal(url) {
-  try { const u = new URL(url); return (u.hostname === 'localhost' || u.hostname === '127.0.0.1') && Number(u.port) === PORT; }
-  catch { return false; }
+  try {
+    const u = new URL(url);
+    if (SITE) return u.origin === new URL(SITE).origin;
+    return (u.hostname === 'localhost' || u.hostname === '127.0.0.1') && Number(u.port) === PORT;
+  } catch { return false; }
 }
 
 function buildMenu() {
@@ -93,8 +108,8 @@ function buildMenu() {
     {
       label: 'Labelled',
       submenu: [
-        { label: 'Home', click: () => win && win.loadURL(`http://localhost:${PORT}/#/`) },
-        { label: 'Open in browser', click: () => shell.openExternal(`http://localhost:${PORT}/`) },
+        { label: 'Home', click: () => win && win.loadURL(home() + '/#/') },
+        { label: 'Open in browser', click: () => shell.openExternal(home() + '/') },
         { label: 'Phone app: laptop address…', click: showPhoneInfo },
         { type: 'separator' },
         { label: 'API key for live mode…', click: () => shell.openPath(settingsFile()) },
@@ -137,7 +152,7 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => {
     if (!isLocal(url)) { e.preventDefault(); if (/^(https?|mailto):/i.test(url)) shell.openExternal(url); }
   });
-  win.loadURL(`http://localhost:${PORT}/`);
+  win.loadURL(home() + '/');
 }
 
 app.whenReady().then(async () => {
@@ -145,6 +160,9 @@ app.whenReady().then(async () => {
   const allowed = new Set(['media', 'clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'speaker-selection']);
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(allowed.has(perm)));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => allowed.has(perm));
+
+  SITE = /^https?:\/\//.test(readSetting('LABELLED_SITE')) ? readSetting('LABELLED_SITE') : '';
+  if (SITE) { buildMenu(); createWindow(); return; }   // online account: nothing to start locally
 
   PORT = await pickPort();
   if (!PORT) {

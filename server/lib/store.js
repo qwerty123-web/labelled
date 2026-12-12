@@ -1,27 +1,68 @@
-// Tiny JSON-file database. Fine for a hackathon demo; swap for Supabase/Firebase later.
-// Every record belongs to one account (owner) and one profile ('shopper' = User, 'advertiser').
+// Tiny JSON database. Every record belongs to one account (owner) and one profile ('shopper' = User, 'advertiser').
+// Two backends:
+//  - file  (default): server/data/db.json, used by `npm start` and the Windows app
+//  - blobs (Netlify): Netlify Blobs, used when LABELLED_STORAGE=blobs (set by the Netlify function).
+//    Call `await load()` at the start of a request and `await flush()` before it returns.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+const BLOBS = process.env.LABELLED_STORAGE === 'blobs';
 const DIR = process.env.LABELLED_DATA_DIR || path.join(__dirname, '..', 'data');
 const FILE = path.join(DIR, 'db.json');
 const IMG_DIR = path.join(DIR, 'snaps');
-fs.mkdirSync(IMG_DIR, { recursive: true });
+if (!BLOBS) fs.mkdirSync(IMG_DIR, { recursive: true });
 
 const DATA = ['snapshots', 'saved', 'drafts', 'history'];
 const EMPTY = { users: [], sessions: [], snapshots: [], saved: [], drafts: [], history: [], reports: [] };
-let db = load();
+const fresh = () => JSON.parse(JSON.stringify(EMPTY));
+let db = BLOBS ? fresh() : loadFile();
+let dirty = false;
+let pendingImages = [];   // blobs backend: [{ key, data }] written on flush
+let pendingDeletes = [];  // blobs backend: image keys to delete on flush
+const loadHooks = [];
 
-function load() {
-  try { return { ...JSON.parse(JSON.stringify(EMPTY)), ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; }
-  catch { return JSON.parse(JSON.stringify(EMPTY)); }
+function loadFile() {
+  try { return { ...fresh(), ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; }
+  catch { return fresh(); }
 }
 let timer = null;
 function save() {
+  if (BLOBS) { dirty = true; return; }
   clearTimeout(timer);
   timer = setTimeout(() => fs.writeFileSync(FILE, JSON.stringify(db, null, 2)), 100);
 }
+
+// ---------- Netlify Blobs backend ----------
+let blobsLib = null;
+function blobs() { if (!blobsLib) blobsLib = require('@netlify/blobs'); return blobsLib; }
+const dataStore = () => blobs().getStore({ name: 'labelled-data', consistency: 'strong' });
+const imageStore = () => blobs().getStore({ name: 'labelled-snaps', consistency: 'strong' });
+const jobStore = () => blobs().getStore({ name: 'labelled-jobs', consistency: 'strong' });
+
+/** Read the latest data (blobs backend). Runs load hooks such as seeding demo accounts. */
+async function load() {
+  if (BLOBS) {
+    const saved = await dataStore().get('db', { type: 'json' });
+    db = { ...fresh(), ...(saved || {}) };
+    dirty = false; pendingImages = []; pendingDeletes = [];
+  }
+  for (const fn of loadHooks) fn();
+}
+/** Write changes (blobs backend). */
+async function flush() {
+  if (!BLOBS) return;
+  const imgs = pendingImages, dels = pendingDeletes;
+  pendingImages = []; pendingDeletes = [];
+  for (const im of imgs) await imageStore().set(im.key, im.data);
+  for (const k of dels) { try { await imageStore().delete(k); } catch (e) { /* already gone */ } }
+  if (dirty) { dirty = false; await dataStore().setJSON('db', db); }
+}
+function onLoad(fn) { loadHooks.push(fn); if (!BLOBS) fn(); }
+
+// ---------- background jobs (Netlify: long AI checks) ----------
+async function putJob(jobId, job) { await jobStore().setJSON(jobId, { ...job, updatedAt: Date.now() }); }
+async function getJob(jobId) { return jobStore().get(jobId, { type: 'json' }); }
 
 const id = () => crypto.randomBytes(6).toString('hex');
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -57,23 +98,22 @@ function update(col, itemId, owner, patch) {
   save();
   return rec;
 }
+function dropImage(itemId) {
+  if (BLOBS) { pendingDeletes.push(itemId + '.jpg'); return; }
+  const f = path.join(IMG_DIR, itemId + '.jpg');
+  if (fs.existsSync(f)) fs.unlinkSync(f);
+}
 function remove(col, itemId, owner) {
   const before = db[col].length;
   db[col] = db[col].filter(x => !(x.id === itemId && x.owner === owner));
   const removed = db[col].length !== before;
-  if (removed && col === 'snapshots') {
-    const f = path.join(IMG_DIR, itemId + '.jpg');
-    if (fs.existsSync(f)) fs.unlinkSync(f);
-  }
+  if (removed && col === 'snapshots') dropImage(itemId);
   save();
   return removed;
 }
 /** Delete all of one account's checks, snapshots, saved items and drafts (both profiles). */
 function clearOwner(owner) {
-  for (const s of db.snapshots.filter(x => x.owner === owner)) {
-    const f = path.join(IMG_DIR, s.id + '.jpg');
-    if (fs.existsSync(f)) fs.unlinkSync(f);
-  }
+  for (const s of db.snapshots.filter(x => x.owner === owner)) dropImage(s.id);
   for (const col of DATA) db[col] = db[col].filter(x => x.owner !== owner);
   save();
 }
@@ -85,13 +125,22 @@ function addSnapshot({ owner, profile, url = '', title = '', text = '', analysis
   const rec = add('snapshots', { owner, profile, url, title, text, analysis, source, hash, hasImage: !!image, createdAt });
   if (image) {
     const b64 = image.replace(/^data:image\/\w+;base64,/, '');
-    fs.writeFileSync(path.join(IMG_DIR, rec.id + '.jpg'), Buffer.from(b64, 'base64'));
+    const buf = Buffer.from(b64, 'base64');
+    if (BLOBS) pendingImages.push({ key: rec.id + '.jpg', data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) });
+    else fs.writeFileSync(path.join(IMG_DIR, rec.id + '.jpg'), buf);
   }
   return rec;
 }
 function snapshotImagePath(itemId) {
+  if (BLOBS) return null;
   const f = path.join(IMG_DIR, itemId + '.jpg');
   return fs.existsSync(f) ? f : null;
+}
+/** Snapshot screenshot as a Buffer, from either backend. */
+async function snapshotImage(itemId) {
+  if (!BLOBS) { const f = snapshotImagePath(itemId); return f ? fs.readFileSync(f) : null; }
+  const ab = await imageStore().get(itemId + '.jpg', { type: 'arrayBuffer' });
+  return ab ? Buffer.from(ab) : null;
 }
 
 // ---------- accounts ----------
@@ -148,7 +197,10 @@ function getReport(reportId) {
   return r && Date.now() - r.createdAt < REPORT_DAYS * 86400000 ? r : null;
 }
 
+function findUserById(userId) { return db.users.find(u => u.id === userId) || null; }
+
 module.exports = {
+  BLOBS, load, flush, onLoad, putJob, getJob, snapshotImage, findUserById,
   addReport, getReport,
   list, get, add, update, remove, clearOwner, addSnapshot, snapshotImagePath, sha256,
   findUserByEmail, createUser, updateUser, checkPassword, publicUser, createSession, userForToken, endSession

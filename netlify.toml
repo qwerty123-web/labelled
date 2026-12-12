@@ -1,0 +1,16 @@
+# Netlify: the website is served from web/, the API runs as Netlify Functions,
+# and accounts and checks are stored in Netlify Blobs (no database to set up).
+[build]
+  publish = "web"
+  functions = "netlify/functions"
+  command = "echo Labelled: no build step"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["express", "serverless-http", "@netlify/blobs"]
+  included_files = ["server/lib/**"]
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "no-cache"
