@@ -17,7 +17,7 @@ const fs = require('fs');
 if (process.argv.includes('--demo')) process.env.DEMO = '1';
 
 const express = require('express');
-const { callClaude, parseJson, hasKey, normUrl, MODEL } = require('./lib/claude');
+const { callClaude, parseJson, hasKey, normUrl, modelName } = require('./lib/claude');
 const P = require('./lib/prompts');
 const demo = require('./lib/demo');
 const store = require('./lib/store');
@@ -180,7 +180,7 @@ function historyRecord(owner, profile, { mode, url, title, text, image }, result
 
 // ---------- API ----------
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, version: 4, demo: !hasKey(), model: hasKey() ? MODEL : 'demo' });
+  res.json({ ok: true, version: 4, demo: !hasKey(), model: hasKey() ? modelName() : 'demo' });
 });
 
 app.post('/api/analyze', wrap(async (req, res) => {
@@ -381,7 +381,7 @@ app.use((err, req, res, next) => { console.error('[error]', err.message); res.st
 const server = app.listen(PORT, () => {
   if (typeof process.send === 'function') process.send({ ready: true, port: Number(PORT), live: hasKey() });
   console.log(`\n  Labelled is running: http://localhost:${PORT}`);
-  console.log(hasKey() ? `  Live mode with ${MODEL} + web search\n` : '  DEMO mode (no ANTHROPIC_API_KEY): sample results\n');
+  console.log(hasKey() ? `  Live mode with ${modelName()} + web search\n` : '  DEMO mode (no ANTHROPIC_API_KEY or GEMINI_API_KEY): sample results\n');
 });
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE' && process.env.LABELLED_APP) { console.error('port in use'); process.exit(2); }

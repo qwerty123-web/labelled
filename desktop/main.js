@@ -33,8 +33,10 @@ function settingsFile() {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, [
       '# Labelled settings',
-      '# For live checks, paste your Anthropic API key after the = sign, save, then use Labelled > Restart.',
-      '# Leave it empty to use demo mode (sample results).',
+      '# For live checks, paste ONE key after its = sign, save, then use Labelled > Restart.',
+      '# Gemini key (free): https://aistudio.google.com/apikey   Claude key: https://console.anthropic.com',
+      '# Leave both empty to use demo mode (sample results).',
+      'GEMINI_API_KEY=',
       'ANTHROPIC_API_KEY=',
       ''
     ].join('\r\n'));

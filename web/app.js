@@ -151,7 +151,7 @@
     const field = (k, label, type, extra = '') => `<label class="field">${esc(t(label))}<input class="input" data-a="${k}" type="${type}" value="${esc(A[k])}" ${extra}></label>`;
     box.innerHTML = `
       <section class="auth-band">
-        <div class="auth-brand"><img src="assets/logo.svg" alt="">Labelled</div>
+        <div class="auth-brand"><img src="assets/logo-tile.svg" alt="">Labelled</div>
         <h1>${esc(t('tagline_main'))}</h1>
         <ul class="auth-points">${[['cursor', 'auth_p1'], ['grade', 'auth_p2'], ['mega', 'auth_p3']].map(([i, k]) => `<li><span>${ic(i, 20)}</span>${esc(t(k))}</li>`).join('')}</ul>
         <div class="auth-foot">${esc(t('tagline'))}</div>
@@ -273,7 +273,7 @@
     $('#chatIn').placeholder = t('chat_placeholder');
     $('#chatSend').textContent = t('chat_send');
     $('#chatFab').setAttribute('aria-label', t('chat_title'));
-    $('.chat-logo').innerHTML = '<img src="assets/logo.svg" alt="">';
+    $('.chat-logo').innerHTML = '<img src="assets/logo-tile.svg" alt="">';
     applyTheme();
     showDemoBar();
   }
@@ -1004,7 +1004,7 @@
     $('#authView').hidden = true; $('#shell').hidden = true; $('#chatFab').hidden = true; $('#chatBox').hidden = true;
     const v = $('#reportView'); v.hidden = false;
     document.documentElement.lang = S.lang;
-    v.innerHTML = `<header class="rpv-top"><a class="rpv-brand" href="#/"><img src="assets/logo.svg" alt="">Labelled</a><div class="grow"></div><select class="band-select" id="rLang">${langOptions()}</select></header><main class="rpv-main" id="rpvMain"><div class="lb-root">${R.loading(t, 0).replace(/<div class="lb-load-step[\s\S]*$/, '</div>')}</div></main>`;
+    v.innerHTML = `<header class="rpv-top"><a class="rpv-brand" href="#/"><img src="assets/logo-tile.svg" alt="">Labelled</a><div class="grow"></div><select class="band-select" id="rLang">${langOptions()}</select></header><main class="rpv-main" id="rpvMain"><div class="lb-root">${R.loading(t, 0).replace(/<div class="lb-load-step[\s\S]*$/, '</div>')}</div></main>`;
     $('#rLang').onchange = (e) => { S.lang = e.target.value; saveSettings(); renderReportPage(params); };
     const main = $('#rpvMain');
     let rec;

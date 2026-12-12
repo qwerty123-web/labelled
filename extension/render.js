@@ -81,8 +81,8 @@
     pdf: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>'
   };
 
-  // The Labelled logo: a price tag with a leaf, on a green circle
-  const LOGO = '<svg viewBox="0 0 512 512" width="22" height="22" aria-hidden="true"><circle cx="256" cy="256" r="250" fill="#4b9a2e"/><path d="M205 50h89l84 96v292a26 26 0 0 1-26 26H160a26 26 0 0 1-26-26V146z" fill="#f4f6f5" stroke="#1d3446" stroke-width="20" stroke-linejoin="round"/><circle cx="249" cy="118" r="26" fill="#4b9a2e" stroke="#1d3446" stroke-width="16"/><path d="M249 186c22 30 66 72 66 116a66 66 0 0 1-132 0c0-44 44-86 66-116z" fill="#4b9a2e" stroke="#1d3446" stroke-width="16" stroke-linejoin="round"/><path d="M249 222v196M222 262l27 24 27-24M218 304l31 28 31-28" fill="none" stroke="#1d3446" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // The Labelled logo: a green scan mark (circle in corner brackets) on a white tile
+  const LOGO = '<svg viewBox="0 0 100 100" width="22" height="22" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#ffffff"/><g transform="translate(15 15) scale(0.7)"><g fill="none" stroke="#17663d" stroke-width="9"><path d="M6 31V6h25M69 6h25v25M94 69v25H69M31 94H6V69"/></g><circle cx="50" cy="50" r="22" fill="#17663d"/></g></svg>';
 
   const PARTS = [['clarity', 20], ['proof', 35], ['threshold', 25], ['record', 20]];
 
