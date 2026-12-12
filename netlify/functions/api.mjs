@@ -1,6 +1,9 @@
 // Netlify Function (modern API): the whole Labelled API, same Express app as the local server.
 // Data lives in Netlify Blobs, so the website, phone app and extension share one account store.
 import '../../server/netlify-env.js'; // must stay the first import
+// Direct imports so Netlify's bundler packs these libraries with the function (server/app.js requires them).
+import 'express';
+import '@netlify/blobs';
 import serverless from 'serverless-http';
 import labelled from '../../server/app.js';
 

@@ -25,7 +25,7 @@ Live checks use the **Claude API** or the **Gemini API** (with web search for ev
 ## 0. Put it online with Netlify (recommended)
 
 1. Go to https://app.netlify.com → **Add new project** → **Import an existing project** → **GitHub** → pick this repo.
-2. Netlify reads `netlify.toml`, so leave the build settings as they are. Under **Project name**, use **labelled-app** if it is free (the phone app opens `https://labelled-app.netlify.app` by default; any other name works, you just type it once in the app).
+2. Netlify reads `netlify.toml`, so leave the build settings as they are. Under **Project name**, use **labelled-final** if it is free (the phone app opens `https://labelled-final.netlify.app` by default; any other name works, you just type it once in the app).
 3. **Environment variables** → add `GEMINI_API_KEY` (or `ANTHROPIC_API_KEY`) → **Deploy**.
 4. Open `https://<your-name>.netlify.app/api/health`. It should show `"storage":"netlify"` and `"jobs":true` (and `"demo":false` if your key is set).
 
@@ -40,7 +40,7 @@ To point the other parts at the hosted site:
 
 | Part | Where to set the address |
 |---|---|
-| Phone app | Opens `https://labelled-app.netlify.app` by default. Otherwise type your address on the first screen, or later in **Settings > Labelled address**. |
+| Phone app | Opens `https://labelled-final.netlify.app` by default. Otherwise type your address on the first screen, or later in **Settings > Labelled address**. |
 | Chrome extension | Popup → **Server address** → your Netlify address. Log in on that website in the same Chrome. |
 | Windows app | Menu **Labelled > API key for live mode** → set `LABELLED_SITE=https://<your-name>.netlify.app` → save → **Labelled > Restart**. |
 
@@ -127,7 +127,7 @@ npm run build:win      # output: desktop/dist/Labelled-win32-x64
 
 Install it (allow installs from this source; tap **Install anyway** if Play Protect warns) and open it.
 
-- **Online (default):** it opens the hosted website, `https://labelled-app.netlify.app`. If your Netlify site has another name, type it on the first screen. Log in with the same account as on the website.
+- **Online (default):** it opens the hosted website, `https://labelled-final.netlify.app`. If your Netlify site has another name, type it on the first screen. Log in with the same account as on the website.
 - **Laptop instead:** type the laptop address (for example `192.168.43.10:3000`; see the Windows app menu **Labelled > Phone app: laptop address**, or `ipconfig`). Phone and laptop must be on the same Wi-Fi or the phone's hotspot.
 
 Works in the app: everything on the website, **live QR scanning** on the Scan page (allow the camera when asked), **Upload a file** (gallery, files or camera), PDF saved to Downloads/Labelled, WhatsApp/Gmail sharing with the PDF attached, and **Listen** (phone voice). Change the address in **Settings > Laptop address**.

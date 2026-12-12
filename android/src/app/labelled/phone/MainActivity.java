@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
     private static final int PERM_CAMERA_PICK = 22;
     private static final int PROXY_PORT = 38451;
     /** The hosted Labelled site (Netlify). Change it in the app if your site has another name. */
-    static final String DEFAULT_SERVER = "https://labelled-app.netlify.app";
+    static final String DEFAULT_SERVER = "https://labelled-final.netlify.app";
     private static final int GREEN = 0xFF17663D;
 
     private SharedPreferences prefs;

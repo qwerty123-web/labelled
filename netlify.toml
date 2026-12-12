@@ -6,9 +6,8 @@
   command = "echo Labelled: no build step"
 
 [functions]
+  # bundle everything (express, serverless-http, @netlify/blobs) into each function
   node_bundler = "esbuild"
-  external_node_modules = ["express", "serverless-http", "@netlify/blobs"]
-  included_files = ["server/lib/**"]
 
 [[headers]]
   for = "/*"
