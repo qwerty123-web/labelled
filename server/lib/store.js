@@ -14,7 +14,7 @@ const IMG_DIR = path.join(DIR, 'snaps');
 if (!BLOBS) fs.mkdirSync(IMG_DIR, { recursive: true });
 
 const DATA = ['snapshots', 'saved', 'drafts', 'history'];
-const EMPTY = { users: [], sessions: [], snapshots: [], saved: [], drafts: [], history: [], reports: [] };
+const EMPTY = { users: [], sessions: [], snapshots: [], saved: [], drafts: [], history: [], reports: [], cache: {}, usage: {} };
 const fresh = () => JSON.parse(JSON.stringify(EMPTY));
 let db = BLOBS ? fresh() : loadFile();
 let dirty = false;
@@ -39,6 +39,39 @@ function blobs() { if (!blobsLib) blobsLib = require('@netlify/blobs'); return b
 const dataStore = () => blobs().getStore({ name: 'labelled-data', consistency: 'strong' });
 const imageStore = () => blobs().getStore({ name: 'labelled-snaps', consistency: 'strong' });
 const jobStore = () => blobs().getStore({ name: 'labelled-jobs', consistency: 'strong' });
+const cacheStore = () => blobs().getStore({ name: 'labelled-cache', consistency: 'strong' });
+
+// ---------- AI result cache (saves API credits: the same content is only sent to the AI once) ----------
+const CACHE_DAYS = Number(process.env.CACHE_DAYS || 14);
+async function cacheGet(key) {
+  const hit = BLOBS ? await cacheStore().get(key, { type: 'json' }) : (db.cache || {})[key];
+  if (!hit || Date.now() - hit.at > CACHE_DAYS * 86400000) return null;
+  return JSON.parse(JSON.stringify(hit.v));
+}
+async function cacheSet(key, v) {
+  const rec = { at: Date.now(), v };
+  if (BLOBS) { await cacheStore().setJSON(key, rec); return; }
+  db.cache = db.cache || {};
+  db.cache[key] = rec;
+  const keys = Object.keys(db.cache);
+  if (keys.length > 300) keys.sort((a, b) => db.cache[a].at - db.cache[b].at).slice(0, keys.length - 300).forEach(k => delete db.cache[k]);
+  save();
+}
+
+// ---------- daily limit on live AI calls (protects API credits) ----------
+const LIMIT_USER = Number(process.env.LIVE_LIMIT_PER_USER || 60);
+const LIMIT_TOTAL = Number(process.env.LIVE_LIMIT_TOTAL || 400);
+/** Count one live AI call for this user (or visitor). Returns false when today's limit is used up. */
+function allowLive(who) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (!db.usage || db.usage.day !== day) db.usage = { day, total: 0, by: {} };
+  const u = db.usage;
+  const k = String(who || 'anon');
+  if (u.total >= LIMIT_TOTAL || (u.by[k] || 0) >= LIMIT_USER) return false;
+  u.total++; u.by[k] = (u.by[k] || 0) + 1;
+  save();
+  return true;
+}
 
 /** Read the latest data (blobs backend). Runs load hooks such as seeding demo accounts. */
 async function load() {
@@ -200,7 +233,7 @@ function getReport(reportId) {
 function findUserById(userId) { return db.users.find(u => u.id === userId) || null; }
 
 module.exports = {
-  BLOBS, load, flush, onLoad, putJob, getJob, snapshotImage, findUserById,
+  BLOBS, load, flush, onLoad, putJob, getJob, snapshotImage, findUserById, cacheGet, cacheSet, allowLive,
   addReport, getReport,
   list, get, add, update, remove, clearOwner, addSnapshot, snapshotImagePath, sha256,
   findUserByEmail, createUser, updateUser, checkPassword, publicUser, createSession, userForToken, endSession

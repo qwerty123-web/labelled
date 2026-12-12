@@ -145,7 +145,7 @@ async function callGemini({ system, content, messages, fast = false, webSearch =
   const model = geminiModel(fast);
   if (webSearch) body.tools = [{ google_search: {} }];
   let res = await geminiRequest(model, body);
-  if (!res.ok && webSearch) {
+  if (!res.ok && webSearch && res.status === 400) {
     // e.g. search grounding not available on this key's tier: answer without search rather than fail
     const first = await res.text();
     console.warn('[gemini] search grounding failed, retrying without it:', res.status, first.slice(0, 200));

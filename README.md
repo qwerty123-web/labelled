@@ -36,6 +36,14 @@ How it works on Netlify:
 - Netlify stops normal function requests after about 10 seconds, but a live AI check with web search can take longer. So live checks, chat and complaint drafts run in a **background function** (`netlify/functions/job-background.mjs`, up to 15 minutes) and the website, app and extension wait for the result automatically.
 - Without an API key the hosted site runs in demo mode, and the demo accounts work.
 
+### Saving API credits
+
+- **Same content, no second AI call:** results are cached for 14 days (`CACHE_DAYS`). Checking the same text, link, photo or PDF again (same mode and language) is instant and free.
+- **Common terms come from the built-in glossary** (GOTS, FSC, carbon neutral, EPR...), so double-clicking them uses no AI call in English.
+- **Chat does not search the web** unless you set `CHAT_SEARCH=1`.
+- **Daily limit on live AI calls:** `LIVE_LIMIT_PER_USER` (default 60 per account per day) and `LIVE_LIMIT_TOTAL` (default 400 per site per day). Set these as environment variables on Netlify.
+- Gemini models: `GEMINI_MODEL` (default `gemini-flash-latest`) and `GEMINI_FAST_MODEL` (default `gemini-flash-lite-latest`, used for short explanations and complaint drafts).
+
 To point the other parts at the hosted site:
 
 | Part | Where to set the address |

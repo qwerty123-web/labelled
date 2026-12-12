@@ -233,9 +233,31 @@ app.get('/api/jobs/:id', wrap(async (req, res) => {
 }));
 const live = () => JOBS && hasKey();
 
+// ---------- saving API credits ----------
+const sha = (x) => require('crypto').createHash('sha256').update(x).digest('hex');
+/** Same content, mode and language => same cache key, so it is only sent to the AI once. */
+function analyzeKey(b) {
+  const img = b.image && b.image.data ? sha(String(b.image.data)) : '';
+  return 'a_' + sha(JSON.stringify([b.mode || 'shopper', b.lang || 'en', !!b.fast, String(b.text || '').trim(), b.url || '', img]));
+}
+function recordHistory(user, body, result) {
+  if (!user) return result;
+  const { mode = 'shopper', url = '', title = '', text = '', image = null } = body || {};
+  const h = store.add('history', historyRecord(user.id, mode === 'advertiser' ? 'advertiser' : 'shopper', { mode, url, title, text, image }, result));
+  result.checkId = h.id;
+  return result;
+}
+const LIMIT_MSG = 'Daily limit for live AI checks reached. Try again tomorrow, or ask the site owner to raise LIVE_LIMIT_PER_USER.';
+const who = (req) => (req.user ? req.user.id : 'ip:' + (req.headers['x-nf-client-connection-ip'] || req.ip || ''));
+
 app.post('/api/analyze', wrap(async (req, res) => {
   const { text = '', image = null } = req.body || {};
   if (!String(text).trim() && !image) return res.status(400).json({ error: 'Nothing to check' });
+  if (hasKey()) {
+    const hit = await store.cacheGet(analyzeKey(req.body));
+    if (hit) return res.json(recordHistory(req.user, req.body, { ...hit, cached: true }));
+    if (!store.allowLive(who(req))) return res.status(429).json({ error: LIMIT_MSG });
+  }
   if (live()) return enqueue(req, res, 'analyze', req.body);
   res.json(await CORES.analyze(req.body, req.user));
 }));
@@ -264,20 +286,26 @@ CORES.analyze = async (body, user) => {
 
   result.demo = isDemo;
   result.mode = mode;
-  if (user) {
-    const h = store.add('history', historyRecord(user.id, mode === 'advertiser' ? 'advertiser' : 'shopper', { mode, url, title, text, image }, result));
-    result.checkId = h.id;
-  }
-  return result;
+  if (!isDemo) await store.cacheSet(analyzeKey(body), result);
+  return recordHistory(user, body, result);
 };
 
 app.post('/api/simplify', wrap(async (req, res) => {
   const { term = '', context = '', lang = 'en' } = req.body || {};
   if (!term.trim()) return res.status(400).json({ error: 'No term' });
+  // Common labels (GOTS, FSC, carbon neutral...) come from the built-in glossary: no AI call needed.
+  const local = demo.demoSimplify({ term });
+  if (local.type !== 'other' && (lang === 'en' || !hasKey())) return res.json({ ...local, demo: !hasKey(), source: 'glossary' });
   if (hasKey()) {
+    const key = 's_' + sha(JSON.stringify([lang, term.trim().toLowerCase()]));
+    const hit = await store.cacheGet(key);
+    if (hit) return res.json({ ...hit, cached: true });
+    if (!store.allowLive(who(req))) return res.status(429).json({ error: LIMIT_MSG });
     try {
       const out = await callClaude({ system: P.SIMPLIFY(lang), content: `Term: ${term}\nWhere it appeared: ${String(context).slice(0, 600)}`, fast: true, maxTokens: 500 });
-      return res.json({ ...parseJson(out.text), demo: false });
+      const r = { ...parseJson(out.text), demo: false };
+      await store.cacheSet(key, r);
+      return res.json(r);
     } catch (e) { console.error('[simplify] demo fallback:', e.message); }
   }
   res.json({ ...demo.demoSimplify({ term }), demo: true });
@@ -288,18 +316,27 @@ const cleanChat = (messages) => (Array.isArray(messages) ? messages : []).filter
 app.post('/api/chat', wrap(async (req, res) => {
   const clean = cleanChat((req.body || {}).messages);
   if (!clean.length || clean[clean.length - 1].role !== 'user') return res.status(400).json({ error: 'Send a user message' });
+  if (hasKey()) {
+    const hit = await store.cacheGet(chatKey(req.body));
+    if (hit) return res.json({ ...hit, cached: true });
+    if (!store.allowLive(who(req))) return res.status(429).json({ error: LIMIT_MSG });
+  }
   if (live()) return enqueue(req, res, 'chat', req.body);
   res.json(await CORES.chat(req.body));
 }));
+const chatKey = (b) => 'c_' + sha(JSON.stringify([(b || {}).lang || 'en', cleanChat((b || {}).messages).slice(-4)]));
 CORES.chat = async (body) => {
   const { lang = 'en' } = body || {};
   const clean = cleanChat((body || {}).messages);
   if (hasKey()) {
     try {
-      const out = await callClaude({ system: P.CHAT(lang), messages: clean, webSearch: true, maxSearches: 3, maxTokens: 1500 });
+      // web search in chat only when CHAT_SEARCH=1 (each search uses extra API credit)
+      const out = await callClaude({ system: P.CHAT(lang), messages: clean, webSearch: process.env.CHAT_SEARCH === '1', maxSearches: 2, maxTokens: 1200 });
       const seen = new Set();
       const sources = out.citations.filter(c => !seen.has(c.url) && seen.add(c.url)).slice(0, 6);
-      return { text: out.text, sources, demo: false };
+      const r = { text: out.text, sources, demo: false };
+      await store.cacheSet(chatKey(body), r);
+      return r;
     } catch (e) { console.error('[chat] demo fallback:', e.message); }
   }
   return { ...demo.demoChat({ messages: clean }), demo: true };
@@ -308,6 +345,7 @@ CORES.chat = async (body) => {
 app.post('/api/complaint', auth, wrap(async (req, res) => {
   const { snapshotId } = req.body || {};
   if (!store.get('snapshots', snapshotId, req.user.id)) return res.status(404).json({ error: 'Snapshot not found' });
+  if (hasKey() && !store.allowLive(who(req))) return res.status(429).json({ error: LIMIT_MSG });
   if (live()) return enqueue(req, res, 'complaint', req.body);
   res.json(await CORES.complaint(req.body, req.user, req.profile));
 }));
