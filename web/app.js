@@ -71,7 +71,11 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
     warn: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
-    download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'
+    download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+    upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
+    doc: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>',
+    pdf: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 16h1.5a1.5 1.5 0 0 0 0-3H8v5"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>'
   };
   const ic = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
 
@@ -86,7 +90,14 @@
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
   let speakEnd = null;
+  // Android app: native bridge for saving/sharing files and read-aloud (WebView has no Web Share or speech).
+  const AND = window.LabelledAndroid || null;
+  window.__labelledSpeakDone = () => { const f = speakEnd; speakEnd = null; if (f) f(); };
+  function blobB64(blob) {
+    return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+  }
   function speak(text, onEnd) {
+    if (AND) { stopSpeak(); speakEnd = onEnd || null; AND.speak(String(text), I.speechLang(S.lang)); return; }
     if (!('speechSynthesis' in window)) { toast('Voice not supported in this browser'); return; }
     stopSpeak();
     const u = new SpeechSynthesisUtterance(text);
@@ -100,6 +111,7 @@
     speechSynthesis.speak(u);
   }
   function stopSpeak() {
+    if (AND) { AND.stopSpeak(); const g = speakEnd; speakEnd = null; if (g) g(); return; }
     if (!('speechSynthesis' in window)) return;
     const f = speakEnd; speakEnd = null;
     speechSynthesis.cancel();
@@ -122,7 +134,7 @@
 
   // If an older Labelled server is still running, the new pages load but its API is missing. Say so clearly.
   let SERVER_OLD = false;
-  api('/api/health').then(h => { DEMO = h.demo; SERVER_OLD = !h.version || h.version < 3; showDemoBar(); if (SERVER_OLD && !ME) renderAuth(); }).catch(() => {});
+  api('/api/health').then(h => { DEMO = h.demo; SERVER_OLD = !h.version || h.version < 4; showDemoBar(); if (SERVER_OLD && !ME) renderAuth(); }).catch(() => {});
   function showDemoBar() { const b = $('#demoBar'); if (!b) return; b.hidden = !DEMO && !SERVER_OLD; b.textContent = SERVER_OLD ? t('server_old') : t('demo_note'); b.classList.toggle('bar-error', SERVER_OLD); }
 
   // =====================================================================
@@ -252,10 +264,9 @@
     $('#sideTut').onclick = () => { closeSide(); openTut(); };
     $('#sideOut').onclick = () => logout();
     $('#side').querySelectorAll('a').forEach(a => a.addEventListener('click', closeSide));
-    $('#profileSeg').innerHTML = [['shopper', 'mode_shopper', 'bag'], ['advertiser', 'mode_advertiser', 'mega']]
-      .map(([p, k, i]) => `<button aria-pressed="${PROFILE === p}" data-p="${p}">${ic(i, 15)}<span>${esc(t(k))}</span></button>`).join('');
-    $('#profileSeg').setAttribute('aria-label', t('profile_label'));
-    $('#profileSeg').querySelectorAll('[data-p]').forEach(b => b.onclick = () => switchProfile(b.dataset.p));
+    $('#profileSeg').className = 'ptog-wrap';
+    $('#profileSeg').innerHTML = R.profileToggle(t, PROFILE, 'on-dark');
+    R.bindToggle($('#profileSeg .lb-ptoggle'), t, switchProfile);
     $('#langSel').innerHTML = langOptions();
     $('#chatTitle').textContent = t('chat_title');
     $('#chatSub').textContent = t('chat_sub');
@@ -277,7 +288,8 @@
     api('/api/auth/me', 'PUT', { profile: p }).catch(() => {});
     tellExtension('profile', { profile: p });
     toast(t('switched_to', { p: t(p === 'advertiser' ? 'mode_advertiser' : 'mode_shopper') }));
-    if ((location.hash || '#/') === '#/') route(); else location.hash = '#/';
+    const app = $('#app'); app.classList.add('fade-out');
+    setTimeout(() => { app.classList.remove('fade-out'); if ((location.hash || '#/') === '#/') route(); else location.hash = '#/'; }, 160);
     if (!localStorage.getItem(tutKey())) setTimeout(() => openTut(), 350);
   }
 
@@ -338,6 +350,7 @@
     return Object.assign({ id: 'LB-' + raw.slice(0, 8).toUpperCase(), user: ME ? ME.name : '', when: ctx.when || Date.now(), url: ctx.url || '', title: ctx.title || '', text: ctx.text || '', fromImage: !!(ctx.image || ctx.fromImage), lang: S.lang, snapshot: ctx.snapshot || null }, extra || {});
   }
   function downloadBlob(blob, name) {
+    if (AND) { blobB64(blob).then(b => { AND.saveFile(b, name, blob.type || 'application/octet-stream'); }); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -363,6 +376,7 @@
     let msg = t('rp_wa_msg', { s: subject, g: score == null ? '-' : R.starsOf(score).toFixed(1) + '/5 ★', n: score == null ? '-' : score });
     if (meta.reportId) msg += '\n' + location.origin + '/#/report?r=' + meta.reportId;
     else if (!isLocal()) { try { const r = await api('/api/reports', 'POST', { data, meta }); msg += '\n' + location.origin + '/#/report?r=' + r.id; } catch (e) { /* link is optional */ } }
+    if (AND) { AND.shareFile(await blobB64(entry.blob), entry.name, 'application/pdf', msg, kind); return; }
     if (isMobile() && navigator.canShare && navigator.canShare({ files: [entry.file] })) {
       try { await navigator.share({ files: [entry.file], title: entry.name, text: msg }); return; }
       catch (e) { if (e.name === 'AbortError') return; if (e.name === 'NotAllowedError') { toast(t('pdf_ready')); return; } }
@@ -430,15 +444,14 @@
     const first = (ME.name || '').split(/\s+/)[0];
     setBand({ hello: t('hello', { name: first }), title: ' ', sub: t(PROFILE === 'advertiser' ? 'home_sub_adv' : 'home_sub_user') });
     el.innerHTML = `<div class="lb-root">${R.loading(t, 0).replace(/<div class="lb-load-step[\s\S]*$/, '</div>')}</div>`;
-    let hist = [], saved = [];
-    try { [hist, saved] = await Promise.all([api('/api/history'), api('/api/saved')]); } catch (e) { el.innerHTML = `<div class="lb-root">${R.errorBox(t, e.message)}</div>`; return; }
+    let hist = [];
+    try { hist = await api('/api/history'); } catch (e) { el.innerHTML = `<div class="lb-root">${R.errorBox(t, e.message)}</div>`; return; }
     const need = hist.filter(h => h.score != null && h.score < 50).length;
     setBand({
       hello: t('hello', { name: first }),
       title: !hist.length ? t('home_start') : need ? (need === 1 ? t('home_need_look1') : t('home_need_look', { n: need })) : t('home_all_good'),
       sub: t(PROFILE === 'advertiser' ? 'home_sub_adv' : 'home_sub_user')
     });
-    const soon = [...saved].sort((a, b) => a.expiresAt - b.expiresAt).slice(0, 5);
     el.innerHTML = `
       <div class="home-grid">
         <section>
@@ -447,14 +460,6 @@
           ${hist.length ? `<div class="checks">${hist.slice(0, 8).map(checkCard).join('')}</div>` : quickTiles()}
         </section>
         <aside class="stack">
-          <section class="panel">
-            <div class="sec-head"><h2>${esc(t('home_expiring'))}</h2><a class="link" href="#/saved">${esc(t('nav_saved'))}</a></div>
-            ${soon.length ? `<div class="exp-list">${soon.map(s => {
-              const d = new Date(s.expiresAt); const days = Math.max(0, Math.ceil((s.expiresAt - Date.now()) / 86400000));
-              return `<div class="exp" ${s.checkId ? `data-h="${esc(s.checkId)}"` : ''}><div class="date-tile ${days <= 5 ? 'soon' : ''}"><b>${d.getDate()}</b><small>${esc(d.toLocaleString(locale(), { month: 'short' }))}</small></div>
-                <div class="grow"><div class="exp-t">${esc(s.subject || s.title)}</div><div class="exp-m">${esc(gradeLabel(s.score, s.mode))} · ${esc(days ? t('in_days', { n: days }) : t('today'))}</div></div>${R.gradeTile(s.score, 'sm')}</div>`;
-            }).join('')}</div>` : `<p class="muted" style="margin:0;font-size:13.5px">${esc(t('home_no_expiring'))}</p>`}
-          </section>
           <section class="panel ext-card">
             <div class="sec-head" style="margin-bottom:8px"><h2>${esc(t('home_get_ext'))}</h2></div>${connChip()}
             <img src="assets/shot-extension.jpg" alt="${esc(t('ext_shot1'))}">
@@ -469,8 +474,72 @@
   const SAMPLES = [
     ['Jacket', 'Vireo Active Recycled Running Jacket. Eco-friendly, planet-positive fabric. Made with recycled polyester. Carbon neutral delivery. Water-repellent finish.'],
     ['Water bottle', 'Packaged drinking water, 500 ml PET bottle. 100% recyclable bottle. Crush the bottle after use. PWM Reg. No. printed on label.'],
-    ['T-shirt', 'Terra & Co. Organic Crew Tee. 100% Organic Cotton. GOTS certified, licence DEMO-1042. Eco-friendly dyes.']
+    ['T-shirt', 'Terra & Co. Organic Crew Tee. 100% Organic Cotton. GOTS certified, licence DEMO-1042. Eco-friendly dyes.'],
+    ['Food label', 'Sunny Mango Fruit Drink, 200 ml. Made with real mango pulp. 100% natural. No added preservatives. Energy for your whole day. Ingredients: Water, Sugar, Mango pulp (12%), Acidity regulator (INS 330), Antioxidant (INS 300), Preservative (INS 211), Colour (INS 110), Added flavour (nature-identical, mango). Nutrition per 100 ml: Energy 62 kcal, Carbohydrate 15.3 g, of which sugars 14.6 g, Protein 0.1 g, Fat 0 g, Salt 0.03 g.']
   ];
+
+  // ----- file upload (photo, PDF or text) for a claim check -----
+  const FILE_ACCEPT = 'image/*,application/pdf,.pdf,.txt,.md,.csv,text/plain';
+  function loadScript(src) {
+    return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('load ' + src)); document.head.appendChild(s); });
+  }
+  function imageFromBlob(blob) {
+    return new Promise((ok, no) => {
+      const img = new Image();
+      img.onload = () => { const c = downscale(img, img.naturalWidth, img.naturalHeight, 1600); URL.revokeObjectURL(img.src); ok(c.toDataURL('image/jpeg', 0.85)); };
+      img.onerror = () => no(new Error(t('file_bad')));
+      img.src = URL.createObjectURL(blob);
+    });
+  }
+  async function readClaimFile(f) {
+    const name = f.name || 'file';
+    if (f.size > 15 * 1024 * 1024) throw new Error(t('file_big'));
+    if (/^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|heic)$/i.test(name)) return { name, kind: 'image', image: await imageFromBlob(f) };
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(name)) {
+      if (!window.pdfjsLib) { await loadScript('vendor/pdf.min.js'); window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; }
+      const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+      let text = '';
+      for (let i = 1; i <= Math.min(pdf.numPages, 12) && text.length < 20000; i++) {
+        const tc = await (await pdf.getPage(i)).getTextContent();
+        text += tc.items.map(x => x.str).join(' ') + '\n';
+      }
+      text = text.replace(/[ \t]+/g, ' ').trim();
+      if (text.length >= 40) return { name, kind: 'pdf', text: text.slice(0, 20000), pages: pdf.numPages };
+      // scanned PDF: send page 1 as a picture
+      const page = await pdf.getPage(1); const vp = page.getViewport({ scale: 1.6 });
+      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      const small = downscale(c, c.width, c.height, 1600);
+      return { name, kind: 'pdf', image: small.toDataURL('image/jpeg', 0.85), pages: pdf.numPages };
+    }
+    if (/^text\//.test(f.type) || /\.(txt|md|csv)$/i.test(name)) return { name, kind: 'text', text: (await f.text()).slice(0, 20000) };
+    throw new Error(t('file_bad'));
+  }
+  /** Adds an "Upload a file" button; returns a getter for the chosen file. */
+  function fileField(btnWrap, prevEl) {
+    let file = null;
+    btnWrap.innerHTML = `<label class="btn">${ic('upload', 16)} ${esc(t('file_btn'))}<input type="file" accept="${FILE_ACCEPT}" hidden></label>`;
+    const input = btnWrap.querySelector('input');
+    const show = () => {
+      if (!file) { prevEl.innerHTML = ''; return; }
+      prevEl.innerHTML = `<div class="file-chip">${file.image ? `<img src="${file.image}" alt="">` : `<span class="file-ic">${ic(file.kind === 'pdf' ? 'pdf' : 'doc', 20)}</span>`}
+        <div class="grow"><b>${esc(file.name)}</b><small>${esc(file.kind === 'image' ? t('file_photo') : file.kind === 'pdf' ? t('file_pdf', { n: file.pages || 1 }) : t('file_text'))}${file.text ? ' · ' + esc(t('file_chars', { n: file.text.length })) : ''}</small></div>
+        <button class="icon-btn" type="button" aria-label="${esc(t('file_remove'))}" title="${esc(t('file_remove'))}">${ic('x', 16)}</button></div>`;
+      prevEl.querySelector('button').onclick = () => { file = null; input.value = ''; show(); };
+    };
+    input.onchange = async () => {
+      const f = input.files[0]; if (!f) return;
+      prevEl.innerHTML = `<div class="file-chip"><span class="spin"></span><div class="grow"><b>${esc(f.name)}</b><small>${esc(t('file_reading'))}</small></div></div>`;
+      try { file = await readClaimFile(f); } catch (e) { file = null; toast(e.message || t('file_bad')); }
+      show();
+    };
+    return () => file;
+  }
+  /** Build the analyse payload from typed text plus an optional file. */
+  function withFile(v, file) {
+    const text = [v, file && file.text ? `[${file.name}]\n${file.text}` : ''].filter(Boolean).join('\n\n');
+    return { text, image: file && file.image ? { data: file.image, mediaType: 'image/jpeg' } : null, title: file ? file.name : '' };
+  }
 
   function pageCheck(el, params) {
     setBand({ title: t('check_title'), sub: t('check_sub') });
@@ -478,19 +547,26 @@
       <div class="grid2">
         <div class="panel">
           <textarea id="ckText" class="textarea" placeholder="${esc(t('check_placeholder'))}"></textarea>
-          <div class="row mt"><button id="ckGo" class="btn btn-primary">${esc(t('check_btn'))}</button>
-          <div class="chips">${SAMPLES.map((s, i) => `<button class="chip-btn" data-s="${i}">${esc(s[0])}</button>`).join('')}</div></div>
+          <div id="ckPrev"></div>
+          <div class="row mt"><button id="ckGo" class="btn btn-primary">${esc(t('check_btn'))}</button><span id="ckFile"></span></div>
+          <div class="file-hint">${esc(t('file_hint'))}</div>
+          <div class="chips mt">${SAMPLES.map((s, i) => `<button class="chip-btn" data-s="${i}">${esc(s[0] === 'Food label' ? t('sample_food') : s[0])}</button>`).join('')}</div>
         </div>
         <div id="ckOut" class="panel">${emptyResult()}</div>
       </div>`;
     const ta = $('#ckText');
     if (params.get('text')) ta.value = params.get('text');
     el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { ta.value = SAMPLES[b.dataset.s][1]; });
+    const getFile = fileField($('#ckFile'), $('#ckPrev'));
     $('#ckGo').onclick = async () => {
       const v = ta.value.trim();
-      if (!v) return ta.focus();
+      const file = getFile();
+      if (!v && !file) return ta.focus();
       const out = $('#ckOut');
-      if (isUrl(v)) {
+      if (file) {
+        const p = withFile(v, file);
+        await runAnalysis(out, { ...p, mode: 'shopper' }, { text: p.text.slice(0, 3000), title: file.name, fromImage: !!p.image });
+      } else if (isUrl(v)) {
         out.innerHTML = `<div class="lb-root">${R.loading(t, 0)}</div>`;
         try {
           const page = await api('/api/fetch-url', 'POST', { url: v });
@@ -597,24 +673,21 @@
         <div class="panel">
           <textarea id="adText" class="textarea" placeholder="${esc(t('adv_placeholder'))}"></textarea>
           <div class="row mt"><button id="adGo" class="btn btn-primary">${esc(t('adv_btn'))}</button>
-            <label class="btn">${esc(t('scan_upload'))}<input id="adImg" type="file" accept="image/*" hidden></label>
+            <span id="adFile"></span>
             <button class="chip-btn" id="adSample">Sample ad</button></div>
+          <div class="file-hint">${esc(t('file_hint'))}</div>
           <div id="adPrev" class="mt"></div>
         </div>
         <div id="adOut" class="panel">${emptyResult()}</div>
       </div>`;
-    let image = null;
     $('#adSample').onclick = () => { $('#adText').value = 'Introducing our 100% sustainable, eco-friendly sneakers. Natural, chemical-free and carbon neutral, so you can run green.'; };
-    $('#adImg').onchange = (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      const img = new Image();
-      img.onload = () => { const c = downscale(img, img.naturalWidth, img.naturalHeight, 1600); image = c.toDataURL('image/jpeg', 0.85); $('#adPrev').innerHTML = `<img src="${image}" style="max-width:100%;border-radius:12px" alt="">`; };
-      img.src = URL.createObjectURL(f);
-    };
+    const getFile = fileField($('#adFile'), $('#adPrev'));
     $('#adGo').onclick = () => {
       const v = $('#adText').value.trim();
-      if (!v && !image) return $('#adText').focus();
-      runAnalysis($('#adOut'), { text: v, image: image ? { data: image, mediaType: 'image/jpeg' } : null, mode: 'advertiser' }, { text: v, title: t('adv_title') });
+      const file = getFile();
+      if (!v && !file) return $('#adText').focus();
+      const p = withFile(v, file);
+      runAnalysis($('#adOut'), { ...p, mode: 'advertiser' }, { text: p.text.slice(0, 3000), title: file ? file.name : t('adv_title') });
     };
   }
 
@@ -781,7 +854,7 @@
   function pageExtension(el) {
     setBand({ title: t('ext_title'), sub: t('ext_sub') });
     el.innerHTML = `
-      <div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)">
+      <div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)">
         <section class="panel install">
           <div class="sec-head"><h2>${esc(t('install_title'))}</h2>${connChip()}</div>
           <ol>${['install1', 'install2', 'install3', 'install4'].map(k => `<li>${esc(t(k)).replace('chrome://extensions', '<code>chrome://extensions</code>')}</li>`).join('')}</ol>
@@ -791,7 +864,6 @@
         </section>
         <section class="shots" style="grid-template-columns:1fr">
           <figure class="shot"><img src="assets/shot-extension.jpg" alt="${esc(t('ext_shot1'))}"><figcaption>${esc(t('ext_shot1'))}</figcaption></figure>
-          <figure class="shot"><img src="assets/shot-verify.jpg" alt="${esc(t('ext_shot2'))}"><figcaption>${esc(t('ext_shot2'))}</figcaption></figure>
         </section>
       </div>`;
   }
@@ -805,13 +877,14 @@
         <div class="set-row"><b>${esc(t('f_name'))}</b><input class="input" id="sName" value="${esc(ME.name)}" maxlength="60"></div>
         <div class="set-row"><b>${esc(t('f_company'))}</b><input class="input" id="sCompany" value="${esc(ME.company || '')}" maxlength="80"></div>
         <div class="set-row"><b>${esc(t('f_email'))}</b><span class="muted">${esc(ME.email)}</span></div>
-        <div class="set-row"><b>${esc(t('set_profile'))}</b><div class="seg" style="min-width:240px">${[['shopper', 'mode_shopper'], ['advertiser', 'mode_advertiser']].map(([p, k]) => `<button aria-pressed="${PROFILE === p}" data-sp="${p}">${esc(t(k))}</button>`).join('')}</div></div>
+        <div class="set-row"><b>${esc(t('set_profile'))}</b><span id="sProf">${R.profileToggle(t, PROFILE)}</span></div>
         <div class="sec-head" style="margin-top:22px"><h2>${esc(t('settings_title'))}</h2></div>
         <div class="set-row"><b>${esc(t('set_language'))}</b><select class="select" id="sLang">${langOptions()}</select></div>
         <div class="set-row"><b>${esc(t('set_theme'))}</b><select class="select" id="sTheme"><option value="light" ${S.theme === 'light' ? 'selected' : ''}>${esc(t('theme_light'))}</option><option value="dark" ${S.theme === 'dark' ? 'selected' : ''}>${esc(t('theme_dark'))}</option></select></div>
         <div class="set-row"><b>${esc(t('set_voice'))}</b><label class="switch"><input type="checkbox" id="sVoice" ${S.voice ? 'checked' : ''}><span></span></label></div>
         <div class="set-row"><b>${esc(t('set_expiry'))}</b><select class="select" id="sExp">${[7, 15, 30, 60, 90].map(d => `<option value="${d}" ${+S.expiry === d ? 'selected' : ''}>${d} ${esc(t('days'))}</option>`).join('')}</select></div>
         <div class="set-row"><b>${esc(t('nav_guide'))}</b><button class="btn" id="sTut">${ic('help', 16)} ${esc(t('set_tutorial'))}</button></div>
+        ${AND ? `<div class="set-row"><b>${esc(t('app_server'))}</b><button class="btn" id="sServer">${esc(AND.serverAddress())}</button></div>` : ''}
         <div class="set-row"><b>${esc(t('log_out'))}</b><button class="btn" id="sOut">${ic('logout', 16)} ${esc(t('log_out'))}</button></div>
         <div class="set-row" style="border:0"><b>${esc(t('set_clear'))}</b><button class="btn" id="sClear" style="color:var(--lb-unconfirmed)">${esc(t('act_delete'))}</button></div>
       </div>`;
@@ -819,8 +892,9 @@
       try { const r = await api('/api/auth/me', 'PUT', { name: $('#sName').value.trim() || ME.name, company: $('#sCompany').value.trim() }); ME = r.user; renderShell('#/settings'); toast(t('saved_ok')); } catch (e) { toast(e.message); }
     };
     $('#sName').onchange = saveAcct; $('#sCompany').onchange = saveAcct;
-    el.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => switchProfile(b.dataset.sp));
+    R.bindToggle($('#sProf .lb-ptoggle'), t, switchProfile);
     $('#sLang').onchange = (e) => setLang(e.target.value);
+    if (AND && $('#sServer')) $('#sServer').onclick = () => AND.changeServer();
     $('#sTheme').onchange = (e) => { S.theme = e.target.value; saveSettings(); applyTheme(); };
     $('#sVoice').onchange = (e) => { S.voice = e.target.checked; saveSettings(); };
     $('#sExp').onchange = (e) => { S.expiry = +e.target.value; saveSettings(); };

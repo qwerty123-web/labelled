@@ -37,14 +37,45 @@
     const g = R.gradeOf(score);
     const label = score == null ? t('band_none') : t((kind === 'advertiser' ? 'gradeadv_' : 'grade_') + g.letter);
     return `<div class="rp-b rp-hero">
-      <div class="rp-grade">${score == null ? '–' : g.stars.toFixed(1)}<small>/5</small></div>
+      <div class="rp-grade" style="background:${g.color};color:${g.ink}">${score == null ? '–' : g.stars.toFixed(1)}<small>/5</small></div>
       <div class="rp-hero-t">
-        <div class="rp-k">${esc(t(kind === 'advertiser' ? 'rating_cred' : 'rating_green'))}</div>
+        <div class="rp-k">${esc(t(kind === 'advertiser' ? 'rating_cred' : d.food ? 'rating_food' : 'rating_green'))}</div>
         <h1>${esc(kind === 'advertiser' ? t('nav_ad_check') : (d.subject || ''))}</h1>
         ${kind === 'advertiser' ? '' : `<div class="rp-meta">${esc([d.category, d.brand].filter(Boolean).join(' · '))}</div>`}
         ${score == null ? '' : `<div class="rp-starsrow">${R.starsHtml(score, 'lg')}</div>`}
-        <div class="rp-rate"><b>${esc(label)}</b>${score == null ? '' : ` · ${score}/100 ${esc(t(kind === 'advertiser' ? 'credibility_score' : 'green_score'))}`}</div>
+        <div class="rp-rate"><b class="rp-label" style="color:${g.color}">${esc(label)}</b>${score == null ? '' : ` · ${score}/100${d.food ? '' : ' ' + esc(t(kind === 'advertiser' ? 'credibility_score' : 'green_score'))}`}</div>
       </div></div>`;
+  }
+
+  function chip(text, color) { return `<span class="rp-chip" style="color:${color};border-color:${color}">${esc(text)}</span>`; }
+  function foodBlock(t, f) {
+    let h = `<h2 class="rp-b">${esc(t('tab_food'))}</h2>`;
+    h += `<div class="rp-b rp-small">${esc([f.type, f.pack, f.basis].filter(Boolean).join(' · '))}</div>`;
+    const k = f.key_ingredient;
+    if (k && k.name) {
+      const ok = k.percent != null && k.min_required != null ? k.percent >= k.min_required : null;
+      const r = R.ruleLink(k.rule || 'FSSAI fruit drink');
+      h += `<div class="rp-b rp-box"><b>${esc(t('food_key'))}: ${esc(k.name)} ${k.percent != null ? k.percent + '%' : esc(t('food_res_unknown'))}</b>
+        ${ok == null ? '' : ' ' + chip(t(ok ? 'food_res_meets' : 'food_res_fails'), ok ? R.RES_COLOR.meets : R.RES_COLOR.fails)}
+        ${k.min_required != null ? `<div class="rp-small">${esc(t('food_min'))}: ${k.min_required}%${r ? ' · ' + link(r.url, k.rule || r.title) : ''}</div>` : ''}
+        ${k.note ? `<div class="rp-small">${esc(k.note)}</div>` : ''}</div>`;
+    }
+    if (f.sugar_tsp_per_pack) h += `<div class="rp-b rp-box warn"><b>${esc(t('food_sugar_pack', { g: f.sugar_g_per_pack != null ? f.sugar_g_per_pack : '', p: f.pack || '', tsp: f.sugar_tsp_per_pack }))}</b></div>`;
+    if ((f.nutrition || []).length) {
+      h += `<div class="rp-b"><b>${esc(t('food_nutrition'))}</b>${f.basis ? ' · ' + esc(f.basis) : ''}<table class="rp-kv rp-nut">${f.nutrition.map(n => {
+        const lv = R.nutrientLevel(n, f.is_drink);
+        return `<tr><th>${esc(n.name)}</th><td>${esc(n.value == null ? '–' : n.value)} ${esc(n.unit || '')}</td><td>${lv ? chip(t('food_level_' + lv), R.LEVEL_COLOR[lv]) : ''}</td></tr>`;
+      }).join('')}</table><div class="rp-small">${esc(t('food_level_note'))} ${link(R.ruleLink('traffic light').url, 'UK FSA')}</div></div>`;
+    }
+    if ((f.ingredients || []).length) h += `<div class="rp-b"><b>${esc(t('food_ingredients'))}</b><div class="rp-small">${f.ingredients.map(esc).join(', ')}</div></div>`;
+    if ((f.additives || []).length) h += `<div class="rp-b"><b>${esc(t('food_additives'))}</b><table class="rp-kv">${f.additives.map(a => `<tr><th>${esc([a.code, a.name].filter(Boolean).join(' · '))}</th><td>${esc([a.role, a.note].filter(Boolean).join('. '))}</td></tr>`).join('')}</table></div>`;
+    if ((f.standards || []).length) {
+      h += `<div class="rp-b"><b>${esc(t('food_rules'))}</b><table class="rp-kv">${f.standards.map(r => {
+        const l = R.ruleLink(r.rule); const res = R.RES_COLOR[r.result] ? r.result : 'unknown';
+        return `<tr><th>${l ? link(l.url, r.rule) : esc(r.rule)}</th><td>${chip(t(['high', 'medium', 'low'].includes(res) ? 'food_level_' + res : 'food_res_' + res), R.RES_COLOR[res])} ${esc(r.detail || '')}</td></tr>`;
+      }).join('')}</table></div>`;
+    }
+    return h;
   }
 
   function shopper(t, d, meta) {
@@ -90,12 +121,14 @@
     h += `<h2 class="rp-b">${esc(t('tab_brand'))}</h2><div class="rp-b rp-box ${bh.warning ? 'warn' : ''}"><b>${esc(d.brand || t('brand_unknown'))}</b><div>${esc(bh.warning ? t('brand_warn') : d.brand ? t('brand_ok') : t('brand_unknown'))}</div>${bh.summary ? `<div class="rp-small">${esc(bh.summary)}</div>` : ''}
       ${(bh.items || []).map(it => `<div class="rp-small">• ${esc(it.what)}${it.who || it.year ? ` (${esc([it.who, it.year].filter(Boolean).join(', '))})` : ''} ${R.safeUrl(it.url) ? link(it.url, R.host(it.url)) : ''}</div>`).join('')}</div>`;
 
+    if (d.food) h += foodBlock(t, d.food);
+
     const alts = d.alternatives || [];
     if (alts.length) {
       h += `<h2 class="rp-b">${esc(t('better_title'))}</h2>`;
       alts.forEach(a => {
         const g = R.gradeOf(a.score_estimate);
-        h += `<div class="rp-b rp-alt">${a.score_estimate != null ? `<span class="rp-gt">★ ${g.stars.toFixed(1)}</span>` : ''}<div><b>${R.safeUrl(a.url) ? link(a.url, a.name) : esc(a.name)}</b><div class="rp-small">${esc(a.why || '')}${a.certification ? ' · ' + esc(a.certification) : ''}${a.score_estimate != null ? ' · ' + esc(t('est_score')) + ' ' + a.score_estimate : ''}</div></div></div>`;
+        h += `<div class="rp-b rp-alt">${a.score_estimate != null ? `<span class="rp-gt" style="background:${g.color};color:${g.ink}">★ ${g.stars.toFixed(1)}</span>` : ''}<div><b>${R.safeUrl(a.url) ? link(a.url, a.name) : esc(a.name)}</b><div class="rp-small">${esc(a.why || '')}${a.certification ? ' · ' + esc(a.certification) : ''}${a.score_estimate != null ? ' · ' + esc(t('est_score')) + ' ' + a.score_estimate : ''}</div></div></div>`;
       });
     }
     if ((d.terms || []).length) {

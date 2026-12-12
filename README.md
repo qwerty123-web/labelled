@@ -38,6 +38,15 @@ Open **http://localhost:3000**. You land on the login page.
 
 You can also sign up with any email. Passwords are stored hashed (scrypt).
 
+
+## Food and drink labels
+
+Upload a photo, PDF or text of a food label (or use the "Food label" sample). Labelled adds a **Food facts** tab:
+key ingredient % against the FSSAI minimum (fruit drinks need at least 10% fruit), sugar per pack in teaspoons,
+nutrition with UK FSA traffic-light levels, ingredients in label order, additives (INS codes) in plain words,
+and food claims such as "natural" or "no added preservatives" checked against the FSSAI Advertising and Claims Regulations, 2018.
+In demo mode a fictional mango drink is shown; with an API key, real labels are read.
+
 ## 2. Install the extension
 
 1. Open `chrome://extensions` in Chrome.

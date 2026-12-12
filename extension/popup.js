@@ -1,5 +1,14 @@
 // Labelled toolbar popup: account, User/Advertiser profile, quick start and settings.
 const I = window.LabelledI18n;
+const R = window.LabelledRender;
+const NAV_IC = {
+  nav_home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  nav_locker: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  nav_past: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  nav_saved: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  nav_guide: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>'
+};
+const navIc = (k) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${NAV_IC[k] || ''}</svg>`;
 const DEF = { lang: 'en', theme: 'light', mode: 'shopper', activation: true, voice: false, expiry: 30, server: 'http://localhost:3000' };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,10 +28,15 @@ chrome.storage.sync.get(DEF, (S) => {
         ? `<span class="av">${esc(AUTH.user.name.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase())}</span><div class="grow"><b>${esc(AUTH.user.name)}</b><small>${esc(AUTH.user.email || '')}</small></div>`
         : `<div class="grow"><small>${esc(t('login_needed'))}</small></div><button class="mini" id="loginBtn">${esc(t('auth_login'))}</button>`;
       const lb = $('#loginBtn'); if (lb) lb.onclick = () => open('/#/');
-      document.querySelectorAll('#modeSeg button').forEach(b => {
-        b.textContent = t(b.dataset.mode === 'shopper' ? 'mode_shopper' : 'mode_advertiser');
-        b.classList.toggle('on', b.dataset.mode === mode());
-      });
+      $('#lProfile').textContent = t('profile_label');
+      const tog = $('#modeTog .lb-ptoggle');
+      if (!tog || tog.dataset.p !== mode()) {
+        $('#modeTog').innerHTML = R.profileToggle(t, mode(), 'sm');
+        R.bindToggle($('#modeTog .lb-ptoggle'), t, (m) => {
+          if (AUTH) { AUTH = { ...AUTH, profile: m }; chrome.storage.local.set({ auth: AUTH }); }
+          save({ mode: m });
+        });
+      }
       $('#startBtn').textContent = t('check_claim');
       $('#how').innerHTML = ['how1', 'how2', 'how3'].map(k => `<li>${esc(t(k))}</li>`).join('');
       $('#lLang').textContent = t('set_language');
@@ -38,16 +52,12 @@ chrome.storage.sync.get(DEF, (S) => {
       const links = mode() === 'advertiser'
         ? [['/#/', 'nav_home'], ['/#/past', 'nav_past'], ['/#/saved', 'nav_saved'], ['/#/guide', 'nav_guide']]
         : [['/#/', 'nav_home'], ['/#/locker', 'nav_locker'], ['/#/saved', 'nav_saved'], ['/#/guide', 'nav_guide']];
-      $('#links').innerHTML = links.map(([p, k]) => `<a data-go="${p}">${esc(t(k))}</a>`).join('');
+      $('#links').innerHTML = links.map(([p, k]) => `<a data-go="${p}">${navIc(k)}<span>${esc(t(k))}</span></a>`).join('');
       document.querySelectorAll('[data-go]').forEach(a => a.onclick = () => open(a.dataset.go));
+      $('#links').setAttribute('aria-label', 'Labelled');
     }
     draw();
 
-    document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => {
-      const m = b.dataset.mode;
-      if (AUTH) { AUTH = { ...AUTH, profile: m }; chrome.storage.local.set({ auth: AUTH }); }
-      save({ mode: m });
-    });
     $('#lang').onchange = (e) => save({ lang: e.target.value });
     $('#theme').onchange = (e) => save({ theme: e.target.value });
     $('#activation').onchange = (e) => save({ activation: e.target.checked });

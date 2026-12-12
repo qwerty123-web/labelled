@@ -4,11 +4,13 @@ const fs = require('fs');
 
 // Load .env without extra packages
 (function loadEnv() {
-  const f = path.join(__dirname, '.env');
-  if (!fs.existsSync(f)) return;
-  for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  // LABELLED_ENV_FILE is set by the Windows app (its settings file); otherwise server/.env
+  for (const f of [process.env.LABELLED_ENV_FILE, path.join(__dirname, '.env')]) {
+    if (!f || !fs.existsSync(f)) continue;
+    for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m && m[2].trim() && !process.env[m[1]]) process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
+    }
   }
 })();
 
@@ -117,9 +119,30 @@ function normaliseAnalysis(r, searchUrls) {
   r.alternatives = (r.alternatives || []).slice(0, 3).map(a => ({ ...a, url: keepUrl(a.url), score_estimate: a.score_estimate == null ? null : clamp(a.score_estimate, 0, 100) }));
   if (r.green_score != null && r.green_score >= 70) r.alternatives = r.alternatives.filter(a => (a.score_estimate || 0) > r.green_score);
   r.terms = r.terms || [];
+  r.food = normaliseFood(r.food);
   r.issues = r.issues || [];
   r.checked_against = r.checked_against || [];
   return r;
+}
+
+function normaliseFood(f) {
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return null;
+  const num = (v) => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
+  f.nutrition = (Array.isArray(f.nutrition) ? f.nutrition : []).filter(n => n && n.name).slice(0, 14).map(n => ({ key: String(n.key || 'other').toLowerCase(), name: String(n.name), value: num(n.value), unit: n.unit || '' }));
+  f.ingredients = (Array.isArray(f.ingredients) ? f.ingredients : []).map(String).slice(0, 40);
+  f.additives = (Array.isArray(f.additives) ? f.additives : []).slice(0, 20);
+  f.standards = (Array.isArray(f.standards) ? f.standards : []).slice(0, 12);
+  if (f.key_ingredient && typeof f.key_ingredient === 'object') {
+    f.key_ingredient.percent = num(f.key_ingredient.percent);
+    f.key_ingredient.min_required = num(f.key_ingredient.min_required);
+    if (!f.key_ingredient.name) f.key_ingredient = null;
+  } else f.key_ingredient = null;
+  f.sugar_g_per_pack = num(f.sugar_g_per_pack);
+  f.sugar_tsp_per_pack = num(f.sugar_tsp_per_pack);
+  if (f.sugar_g_per_pack != null && f.sugar_tsp_per_pack == null) f.sugar_tsp_per_pack = Math.round(f.sugar_g_per_pack / 4);
+  if (f.sugar_tsp_per_pack != null) f.sugar_tsp_per_pack = Math.round(f.sugar_tsp_per_pack);
+  f.is_drink = f.is_drink === true || /ml|drink|juice|beverage/i.test(String(f.basis || '') + ' ' + String(f.type || ''));
+  return f;
 }
 
 function normaliseAdvertiser(r, searchUrls) {
@@ -157,7 +180,7 @@ function historyRecord(owner, profile, { mode, url, title, text, image }, result
 
 // ---------- API ----------
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, version: 3, demo: !hasKey(), model: hasKey() ? MODEL : 'demo' });
+  res.json({ ok: true, version: 4, demo: !hasKey(), model: hasKey() ? MODEL : 'demo' });
 });
 
 app.post('/api/analyze', wrap(async (req, res) => {
@@ -177,11 +200,11 @@ app.post('/api/analyze', wrap(async (req, res) => {
   } else {
     if (!isDemo) {
       try {
-        const out = await callClaude({ system: P.ANALYZE_SHOPPER(lang), content: userContent({ text, url, title, image }), webSearch: !fast, maxSearches: 6, maxTokens: 6000 });
+        const out = await callClaude({ system: P.ANALYZE_SHOPPER(lang), content: userContent({ text, url, title, image }), webSearch: !fast, maxSearches: 6, maxTokens: 8000 });
         result = normaliseAnalysis(parseJson(out.text), fast ? new Set() : out.searchUrls);
       } catch (e) { console.error('[analyze] falling back to demo:', e.message); isDemo = true; }
     }
-    if (isDemo) result = normaliseAnalysis(demo.demoAnalyze({ text, image }), null);
+    if (isDemo) result = normaliseAnalysis(demo.demoAnalyze({ text, title, image }), null);
   }
 
   result.demo = isDemo;
@@ -356,10 +379,12 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 app.use((err, req, res, next) => { console.error('[error]', err.message); res.status(500).json({ error: err.message || 'server_error' }); });
 
 const server = app.listen(PORT, () => {
+  if (typeof process.send === 'function') process.send({ ready: true, port: Number(PORT), live: hasKey() });
   console.log(`\n  Labelled is running: http://localhost:${PORT}`);
   console.log(hasKey() ? `  Live mode with ${MODEL} + web search\n` : '  DEMO mode (no ANTHROPIC_API_KEY): sample results\n');
 });
 server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE' && process.env.LABELLED_APP) { console.error('port in use'); process.exit(2); }
   if (e.code === 'EADDRINUSE') {
     console.error(`\n  Port ${PORT} is already in use. An older Labelled server is probably still running.`);
     console.error('  Close that window (or press Ctrl+C in it), then run this command again.\n');

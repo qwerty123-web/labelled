@@ -1,4 +1,4 @@
-html, body { margin: 0; }
+html, body { margin: 0; overflow-x: hidden; }
 body.lb-root { width: 330px; padding: 14px; background: var(--lb-bg); display: flex; flex-direction: column; gap: 12px; }
 .ph { display: flex; align-items: center; gap: 10px; }
 .ph b { font-size: 21px; }
@@ -24,5 +24,7 @@ body.lb-root { width: 330px; padding: 14px; background: var(--lb-bg); display: f
 .r.col { flex-direction: column; align-items: stretch; }
 .r select, .inp { font: inherit; font-size: 13px; color: var(--lb-fg); background: var(--lb-bg); border: 1px solid var(--lb-border); border-radius: 8px; padding: 5px 8px; }
 .r input[type=checkbox] { width: 18px; height: 18px; accent-color: #17663d; }
-.links { display: flex; flex-wrap: wrap; gap: 6px; }
-.links a { font-size: 12px; font-weight: 700; color: var(--lb-navy); background: var(--lb-navy-soft); padding: 5px 9px; border-radius: 8px; cursor: pointer; text-decoration: none; }
+.links { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.links a { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--lb-navy); background: var(--lb-navy-soft); padding: 8px 4px 7px; border-radius: 10px; cursor: pointer; text-decoration: none; text-align: center; line-height: 1.15; transition: background .15s; }
+.links a:hover { background: color-mix(in srgb, var(--lb-accent) 16%, transparent); }
+.prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 700; }

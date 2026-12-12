@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const DIR = path.join(__dirname, '..', 'data');
+const DIR = process.env.LABELLED_DATA_DIR || path.join(__dirname, '..', 'data');
 const FILE = path.join(DIR, 'db.json');
 const IMG_DIR = path.join(DIR, 'snaps');
 fs.mkdirSync(IMG_DIR, { recursive: true });

@@ -92,15 +92,13 @@
         <div class="lbx-logo">${R.LOGO}</div><div class="lbx-title">Labelled</div>
         <span class="lbx-live"><i></i>Live</span>
         <span class="lbx-who" hidden></span>
-        <button class="lbx-mode"></button>
+        <span class="lbx-tog"></span>
         <button class="lbx-x" aria-label="${esc(t('act_close'))}">×</button>
       </div>
       <div class="lbx-body"></div>
       <div class="lbx-foot"><span>${esc(t('tagline_main'))}</span><a data-open="${S.mode === 'advertiser' ? '/#/past' : '/#/locker'}">${esc(t(S.mode === 'advertiser' ? 'nav_past' : 'nav_locker'))}</a></div>`;
     shadow.appendChild(panelEl);
-    const modeBtn = panelEl.querySelector('.lbx-mode');
     drawMode();
-    modeBtn.onclick = () => setMode(S.mode === 'advertiser' ? 'shopper' : 'advertiser');
     panelEl.querySelector('.lbx-x').onclick = closePanel;
     panelEl.querySelector('[data-open]').onclick = (e) => bg({ type: 'openTab', url: e.target.dataset.open });
     R.bindTabs(panelEl);
@@ -108,8 +106,12 @@
     return panelEl;
   }
   function drawMode() {
-    const b = panelEl && panelEl.querySelector('.lbx-mode');
-    if (b) { b.textContent = S.mode === 'advertiser' ? t('mode_advertiser') : t('mode_shopper'); b.title = t('profile_label'); }
+    const box = panelEl && panelEl.querySelector('.lbx-tog');
+    const cur = box && box.querySelector('.lb-ptoggle');
+    if (box && (!cur || cur.dataset.p !== S.mode)) {
+      box.innerHTML = R.profileToggle(t, S.mode, 'sm on-dark');
+      R.bindToggle(box.querySelector('.lb-ptoggle'), t, setMode);
+    }
     const who = panelEl && panelEl.querySelector('.lbx-who');
     if (who) { who.textContent = AUTH && AUTH.user ? AUTH.user.name.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase() : ''; who.hidden = !(AUTH && AUTH.user); who.title = AUTH && AUTH.user ? AUTH.user.name : ''; }
   }

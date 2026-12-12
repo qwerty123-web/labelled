@@ -17,26 +17,36 @@
     if (score == null) return null;
     return Math.round(Math.max(0, Math.min(100, Number(score))) / 10) / 2;
   }
+  /** Standard rating colours: green 4-5 stars, amber 3-3.5, orange 2-2.5, red below 2. */
+  function starColor(v) {
+    if (v == null) return '#8a978f';
+    return v >= 4 ? '#1e8e3e' : v >= 3 ? '#e0a100' : v >= 2 ? '#ef6c00' : '#d32f2f';
+  }
   /** Rating band for a score. letter (A-E) is only used to pick the label text, e.g. "Weak proof". */
   function gradeOf(score) {
     const v = starsOf(score);
-    if (v == null) return { letter: '–', color: GREEN, stars: null };
+    if (v == null) return { letter: '–', color: starColor(null), stars: null, ink: '#fff' };
     const letter = v >= 4.5 ? 'A' : v >= 3.5 ? 'B' : v >= 2.5 ? 'C' : v >= 1.5 ? 'D' : 'E';
-    return { letter, color: GREEN, stars: v };
+    const color = starColor(v);
+    return { letter, color, stars: v, ink: color === '#e0a100' ? '#2b1d00' : '#fff' };
   }
-  /** Five stars, filled to the rating (supports half stars). */
+  /** Five stars, filled to the rating (supports half stars), coloured by the rating. */
   function starsHtml(score, size) {
     const v = starsOf(score) || 0;
-    return `<span class="lb-stars ${size || ''}" role="img" aria-label="${v} / 5"><span class="lb-stars-bg">★★★★★</span><span class="lb-stars-fg" style="width:${v / 5 * 100}%">★★★★★</span></span>`;
+    return `<span class="lb-stars ${size || ''}" role="img" aria-label="${v} / 5"><span class="lb-stars-bg">★★★★★</span><span class="lb-stars-fg" style="width:${v / 5 * 100}%;color:${starColor(score == null ? null : v)}">★★★★★</span></span>`;
   }
   /** Small badge with the star value, used on cards and lists. */
   function gradeTile(score, size) {
-    const v = starsOf(score);
-    return `<span class="lb-starbadge ${size === 'sm' ? 'sm' : ''}">★ ${v == null ? '–' : v.toFixed(1)}</span>`;
+    const g = gradeOf(score);
+    return `<span class="lb-starbadge ${size === 'sm' ? 'sm' : ''}" style="background:${g.color};color:${g.ink}">★ ${g.stars == null ? '–' : g.stars.toFixed(1)}</span>`;
   }
 
   // Official pages for the rules and standards we check against
   const RULES = [
+    [/FSSAI.*(Advertising|Claim)|Advertising and Claims/i, 'FSSAI (Advertising and Claims) Regulations, 2018', 'https://fssai.gov.in/upload/uploadfiles/files/Compendium_Advertising_Claims_Regulations_16_11_2021.pdf'],
+    [/FSSAI.*(fruit|beverage|drink|juice|pulp)|Food Products Standards/i, 'FSSAI standards: fruit and vegetable products (fruit drinks)', 'https://fssai.gov.in/upload/uploadfiles/files/Chapter%202_3_Fruit_Vegetable_products.pdf'],
+    [/traffic.?light|front.of.pack|\bFSA\b/i, 'UK FSA front-of-pack nutrition labelling guidance', 'https://www.food.gov.uk/sites/default/files/media/document/fop-guidance_0.pdf'],
+    [/FSSAI/i, 'Food Safety and Standards Authority of India (FSSAI)', 'https://fssai.gov.in/'],
     [/CCPA|Greenwashing Guidelines|Greenwashing or Misleading/i, 'CCPA Guidelines on Greenwashing, 2024', 'https://leap.unep.org/en/countries/in/national-legislation/guidelines-prevention-and-regulation-greenwashing-or-misleading'],
     [/ASCI/i, 'ASCI Guidelines for Environmental/Green Claims', 'https://www.ascionline.in/wp-content/uploads/2024/01/Guidelines-for-Advertisements-Making-Environmental-Green-Claims.pdf'],
     [/Global Recycled Standard|\bGRS\b/i, 'Textile Exchange: Global Recycled Standard', 'https://textileexchange.org/recycled-claim-global-recycled-standard/'],
@@ -96,18 +106,73 @@
     return `<div class="lb-error">${ICON.warn} <span>${esc(msg || t('error_generic'))}</span></div>`;
   }
 
-  /** Rating card: stars out of 5, the label, the 0-100 score and a short summary. */
+  /** Rating card: stars out of 5 (coloured by rating), a big label, the 0-100 score and a short summary. */
   function ratingCard(t, d, kind, score) {
     const g = gradeOf(score);
     const labelKey = (kind === 'advertiser' ? 'gradeadv_' : 'grade_') + g.letter;
+    const low = g.stars != null && g.stars <= 2.5;
     return `<div class="lb-rating">
-      <div class="lb-score-label">${esc(t(kind === 'advertiser' ? 'rating_cred' : 'rating_green'))}</div>
-      <div class="lb-rating-main">
-        ${score == null ? '' : `<div class="lb-rating-stars">${starsHtml(score, 'lg')}<span class="lb-rating-num"><b>${g.stars.toFixed(1)}</b>/5</span></div>`}
-      </div>
-      <div class="lb-rating-name">${esc(score == null ? t('band_none') : t(labelKey))}${score == null ? '' : `<span class="lb-rating-score"> · <b>${score}</b>/100 ${esc(t(kind === 'advertiser' ? 'credibility_score' : 'green_score'))}</span>`}</div>
+      <div class="lb-score-label">${esc(t(kind === 'advertiser' ? 'rating_cred' : d.food ? 'rating_food' : 'rating_green'))}</div>
+      ${score == null ? '' : `<div class="lb-rating-stars">${starsHtml(score, 'lg')}<span class="lb-rating-num"><b>${g.stars.toFixed(1)}</b>/5</span></div>`}
+      <div class="lb-rating-big" style="color:${g.color}">${low ? ICON.warn.replace('width="16" height="16"', 'width="24" height="24"') : ''}<span>${esc(score == null ? t('band_none') : t(labelKey))}</span></div>
+      ${score == null ? '' : `<div class="lb-rating-score"><b>${score}</b>/100${d.food ? '' : ' ' + esc(t(kind === 'advertiser' ? 'credibility_score' : 'green_score'))}</div>`}
       ${d.summary ? `<p class="lb-rating-sum">${esc(d.summary)}</p>` : ''}
     </div>`;
+  }
+
+  // ---------- food and drink ----------
+  // UK FSA front-of-pack traffic-light thresholds (per 100 g food / per 100 ml drink): [low max, high above]
+  const FOOD_LEVELS = {
+    sugars: { food: [5, 22.5], drink: [2.5, 11.25] },
+    fat: { food: [3, 17.5], drink: [1.5, 8.75] },
+    saturates: { food: [1.5, 5], drink: [0.75, 2.5] },
+    salt: { food: [0.3, 1.5], drink: [0.3, 0.75] }
+  };
+  function nutrientLevel(n, isDrink) {
+    const lim = FOOD_LEVELS[n.key];
+    const v = Number(n.value);
+    if (!lim || n.value == null || isNaN(v)) return null;
+    const [lo, hi] = lim[isDrink ? 'drink' : 'food'];
+    return v <= lo ? 'low' : v > hi ? 'high' : 'medium';
+  }
+  const LEVEL_COLOR = { low: '#1e8e3e', medium: '#e0a100', high: '#d32f2f' };
+  const RES_COLOR = { meets: '#1e8e3e', fails: '#d32f2f', unknown: '#8a978f', high: '#d32f2f', medium: '#e0a100', low: '#1e8e3e' };
+
+  function foodPane(t, d) {
+    const f = d.food || {};
+    const k = f.key_ingredient || null;
+    const sugar = (f.nutrition || []).find(n => n.key === 'sugars');
+    let h = `<div class="lb-food-head"><div><div class="lb-k">${esc(t('food_type'))}</div><b>${esc(f.type || '')}</b></div>${f.pack ? `<div><div class="lb-k">${esc(t('food_pack'))}</div><b>${esc(f.pack)}</b></div>` : ''}${f.basis ? `<div><div class="lb-k">${esc(t('food_basis'))}</div><b>${esc(f.basis)}</b></div>` : ''}</div>`;
+    if (k && k.name) {
+      const pct = Number(k.percent), min = Number(k.min_required);
+      const ok = !isNaN(pct) && !isNaN(min) ? pct >= min : null;
+      h += `<div class="lb-sec">${esc(t('food_key'))}</div>
+        <div class="lb-card"><div class="lb-food-key"><b>${esc(k.name)}</b><span class="lb-food-pct">${isNaN(pct) ? esc(t('food_res_unknown')) : pct + '%'}</span>${ok == null ? '' : `<span class="lb-chip2" style="--c:${ok ? RES_COLOR.meets : RES_COLOR.fails}">${esc(t(ok ? 'food_res_meets' : 'food_res_fails'))}</span>`}</div>
+        ${isNaN(pct) ? '' : `<div class="lb-food-bar"><i style="width:${Math.min(100, pct)}%"></i>${isNaN(min) ? '' : `<em style="left:${Math.min(100, min)}%"></em>`}</div>`}
+        ${isNaN(min) ? '' : `<div class="lb-small lb-muted">${esc(t('food_min'))}: ${min}% · ${(() => { const r = ruleLink(k.rule || 'FSSAI fruit drink'); return r ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(k.rule || r.title)} ${ICON.link}</a>` : esc(k.rule || ''); })()}</div>`}
+        ${k.note ? `<div class="lb-small">${esc(k.note)}</div>` : ''}</div>`;
+    }
+    if (sugar && f.sugar_tsp_per_pack) h += `<div class="lb-food-sugar">${ICON.warn}<span>${esc(t('food_sugar_pack', { g: f.sugar_g_per_pack != null ? f.sugar_g_per_pack : '', p: f.pack || '', tsp: f.sugar_tsp_per_pack }))}</span></div>`;
+    if ((f.nutrition || []).length) {
+      h += `<div class="lb-sec">${esc(t('food_nutrition'))}${f.basis ? ' · ' + esc(f.basis) : ''}</div><table class="lb-food-table">${f.nutrition.map(n => {
+        const lv = nutrientLevel(n, f.is_drink);
+        return `<tr><td>${esc(n.name)}</td><td><b>${esc(n.value == null ? '–' : n.value)}</b> ${esc(n.unit || '')}</td><td>${lv ? `<span class="lb-chip2" style="--c:${LEVEL_COLOR[lv]}">${esc(t('food_level_' + lv))}</span>` : ''}</td></tr>`;
+      }).join('')}</table><div class="lb-small lb-muted">${esc(t('food_level_note'))} <a href="${esc(ruleLink('traffic light').url)}" target="_blank" rel="noopener">UK FSA ${ICON.link}</a></div>`;
+    }
+    if ((f.ingredients || []).length) {
+      h += `<div class="lb-sec">${esc(t('food_ingredients'))}</div><div class="lb-food-ings">${f.ingredients.map((x, i) => `<span class="${k && k.name && String(x).toLowerCase().includes(String(k.name).toLowerCase()) ? 'key' : ''}">${i + 1}. ${esc(x)}</span>`).join('')}</div>`;
+    }
+    if ((f.additives || []).length) {
+      h += `<div class="lb-sec">${esc(t('food_additives'))}</div>${f.additives.map(a => `<div class="lb-term"><b>${esc([a.code, a.name].filter(Boolean).join(' · '))}</b><span>${esc([a.role, a.note].filter(Boolean).join('. '))}</span></div>`).join('')}`;
+    }
+    if ((f.standards || []).length) {
+      h += `<div class="lb-sec">${esc(t('food_rules'))}</div>${f.standards.map(r => {
+        const l = ruleLink(r.rule);
+        const res = r.result && RES_COLOR[r.result] ? r.result : 'unknown';
+        return `<div class="lb-vcard"><div class="lb-vcard-head"><div class="lb-claim-text">${l ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(r.rule)} ${ICON.link}</a>` : esc(r.rule)}</div><span class="lb-chip2" style="--c:${RES_COLOR[res]}">${esc(t(['high', 'medium', 'low'].includes(res) ? 'food_level_' + res : 'food_res_' + res))}</span></div>${r.detail ? `<div class="lb-small">${esc(r.detail)}</div>` : ''}</div>`;
+      }).join('')}`;
+    }
+    return h;
   }
 
   function header(t, d, kind, score) {
@@ -230,9 +295,9 @@
         <text x="${fx + 10}" y="${y + 19.5}" class="lb-svg-t">${esc(trunc(t('part_' + k), 19))}</text>
         <text x="${fx + fw - 10}" y="${y + 19.5}" text-anchor="end" class="lb-svg-v">${v}/${max}</text>`;
     });
-    boxes += `<rect x="${gx}" y="${gy}" width="${gw}" height="72" rx="10" fill="${GREEN}"/>
-      <text x="${gx + gw / 2}" y="${gy + 38}" text-anchor="middle" class="lb-svg-grade">★ ${g.stars == null ? '–' : g.stars.toFixed(1)}</text>
-      <text x="${gx + gw / 2}" y="${gy + 58}" text-anchor="middle" class="lb-svg-gs">${d.green_score == null ? '' : d.green_score + '/100'}</text>`;
+    boxes += `<rect x="${gx}" y="${gy}" width="${gw}" height="72" rx="10" fill="${g.color}"/>
+      <text x="${gx + gw / 2}" y="${gy + 38}" text-anchor="middle" class="lb-svg-grade" style="fill:${g.ink}">★ ${g.stars == null ? '–' : g.stars.toFixed(1)}</text>
+      <text x="${gx + gw / 2}" y="${gy + 58}" text-anchor="middle" class="lb-svg-gs" style="fill:${g.ink}">${d.green_score == null ? '' : d.green_score + '/100'}</text>`;
     const heads = `<text x="${cx0}" y="12" class="lb-svg-h">${esc(t('map_claim'))}</text><text x="${fx}" y="12" class="lb-svg-h">${esc(t('map_parts'))}</text><text x="${gx}" y="12" class="lb-svg-h">${esc(t('map_grade'))}</text>`;
     return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(t('map_title'))}">${heads}${edges}${boxes}</svg>
       <div class="lb-map-key"><span><i class="k up"></i>${esc(t('map_raises'))}</span><span><i class="k down"></i>${esc(t('map_lowers'))}</span><span><i class="k flat"></i>${esc(t('map_pending'))}</span></div>`;
@@ -315,7 +380,7 @@
         ${a.score_estimate != null ? `<div class="lb-alt-score" title="${esc(t('est_score'))}">${a.score_estimate}</div>` : ''}
       </div>`).join('') : `<div class="lb-muted lb-small">${esc(t('better_none'))}</div>`);
 
-    const tabList = [['score', 'tab_rating'], ['evidence', 'tab_evidence'], ['simplify', 'tab_simplify'], ['verify', 'tab_verify'], ['brand', 'tab_brand'], ['better', 'tab_better']];
+    const tabList = [['score', 'tab_rating'], ['simplify', 'tab_simplify'], ['verify', 'tab_verify'], ['evidence', 'tab_evidence'], ['brand', 'tab_brand']].concat(d.food ? [['food', 'tab_food']] : [], [['better', 'tab_better']]);
     const acts = opts.actions || ['save', 'snapshot', 'complain', 'whatsapp', 'gmail', 'pdf', 'speak'];
     return `<div class="lb-result">
       ${header(t, d, 'shopper', d.green_score)}
@@ -326,6 +391,7 @@
         <div class="lb-pane" data-pane="simplify">${simplifyTab}</div>
         <div class="lb-pane" data-pane="verify">${verifyTab}</div>
         <div class="lb-pane" data-pane="brand">${brandTab}</div>
+        ${d.food ? `<div class="lb-pane" data-pane="food">${foodPane(t, d)}</div>` : ''}
         <div class="lb-pane" data-pane="better">${betterTab}</div>
       </div>
       ${actions(t, acts)}
@@ -375,6 +441,31 @@
     </div>`;
   }
 
+  /** Smooth User / Advertiser toggle that only shows the current profile. */
+  const P_ICON = {
+    shopper: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>',
+    advertiser: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>'
+  };
+  const pLabel = (t, p) => t(p === 'advertiser' ? 'mode_advertiser' : 'mode_shopper');
+  function profileToggle(t, p, cls) {
+    return `<button type="button" class="lb-ptoggle ${cls || ''}" data-p="${p}" aria-label="${esc(t('profile_label'))}: ${esc(pLabel(t, p))}"><span class="knob">${P_ICON[p]}</span><span class="lbl">${esc(pLabel(t, p))}</span></button>`;
+  }
+  function bindToggle(btn, t, onChange) {
+    if (!btn) return;
+    btn.onclick = () => {
+      const next = btn.dataset.p === 'advertiser' ? 'shopper' : 'advertiser';
+      btn.classList.add('switching');
+      btn.dataset.p = next;
+      setTimeout(() => {
+        btn.querySelector('.knob').innerHTML = P_ICON[next];
+        btn.querySelector('.lbl').textContent = pLabel(t, next);
+        btn.setAttribute('aria-label', t('profile_label') + ': ' + pLabel(t, next));
+        btn.classList.remove('switching');
+        onChange(next);
+      }, 330);
+    };
+  }
+
   /** Small tooltip for a double-clicked term */
   function term(d, t) {
     return `<div class="lb-term-tip">
@@ -410,5 +501,5 @@
     });
   }
 
-  root.LabelledRender = { analysis, advertiser, term, loading, errorBox, legend, bindTabs, speechText, esc, gradeOf, gradeTile, starsOf, starsHtml, GREEN, ruleLink, buildEvidence, effects, mapSvg, chartSvg, statusTag, host, safeUrl, ICON, LOGO, BAND_COLOR, GRADES, PARTS };
+  root.LabelledRender = { profileToggle, bindToggle, foodPane, nutrientLevel, starColor, LEVEL_COLOR, RES_COLOR, analysis, advertiser, term, loading, errorBox, legend, bindTabs, speechText, esc, gradeOf, gradeTile, starsOf, starsHtml, GREEN, ruleLink, buildEvidence, effects, mapSvg, chartSvg, statusTag, host, safeUrl, ICON, LOGO, BAND_COLOR, GRADES, PARTS };
 })(typeof window !== 'undefined' ? window : globalThis);

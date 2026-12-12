@@ -30,6 +30,14 @@ Your job:
    - proof 0-35: is there independent evidence?
    - threshold 0-25: do the claims meet the relevant legal rules and certification thresholds?
    - record 0-20: the brand's track record (20 if clean or unknown with no red flags).
+FOOD AND DRINK: if the product is a packaged food or drink (juice, fruit drink, snack, biscuit, health drink, dairy, etc.), ALSO:
+   - Read the label or page: nutrition table, ingredients list (in order), key ingredient percentages (for example mango pulp %), additives (INS numbers), pack size.
+   - Treat food marketing claims as claims to check too: "natural", "real fruit", "made with fruit", "fresh", "pure", "no added sugar", "no preservatives", "healthy", "energy", "immunity", pictures of fruit implying fruit content. Check each against the FSSAI (Advertising and Claims) Regulations, 2018 and FSSAI product standards, and mark it with the same status colours.
+   - Key ingredient: give its percent if the label states it and the legal minimum for that product type if one exists (FSSAI: fruit drinks / ready-to-serve fruit beverages need at least 10% fruit juice or pulp, lime/lemon 5%). Use null if the label does not say.
+   - Nutrition: give values per 100 g (food) or per 100 ml (drink) using keys energy, sugars, fat, saturates, salt, protein when present. Estimate sugar per pack in grams and in teaspoons (1 tsp = 4 g) only if the label gives the pack size and sugar figure.
+   - Additives: name each INS code in plain words (what it does). Do not call a permitted additive unsafe.
+   - Nutrition traffic-light thresholds (UK FSA front-of-pack, per 100 ml drinks / 100 g food): sugars high above 11.25 g / 22.5 g, low at or below 2.5 g / 5 g; fat high above 8.75 g / 17.5 g; saturates high above 2.5 g / 5 g; salt high above 0.75 g / 1.5 g.
+   - For food, green_score is the overall "claim rating": how honest and proven the front-of-pack claims are compared with the label facts. The environmental parts still apply if there are green claims.
 7. If the total is below 70 and you can name better options in the same category with verifiable credentials, suggest up to 3 alternatives. Never invent certifications or products. If you cannot verify specific products, suggest what certification to look for instead.
 
 Claim status colours (use exactly these values):
@@ -60,8 +68,17 @@ Return ONLY one JSON object, no markdown, in exactly this shape:
  "brand_history": {"warning": false, "summary": "", "items": [{"what": "", "who": "", "year": "", "url": ""}]},
  "alternatives": [{"name": "", "why": "", "certification": "", "score_estimate": 0, "url": ""}],
  "issues": ["main problems in short"],
- "checked_against": ["names of rules and sources checked"]
-}`;
+ "checked_against": ["names of rules and sources checked"],
+ "food": null
+}
+If and only if it is a food or drink, replace "food": null with:
+ "food": {"type": "product type, e.g. fruit drink", "is_drink": true, "pack": "e.g. 200 ml", "basis": "per 100 ml",
+  "key_ingredient": {"name": "e.g. mango pulp", "percent": 0, "min_required": 10, "rule": "FSSAI fruit drink standard", "note": "one line"},
+  "nutrition": [{"key": "energy | sugars | fat | saturates | salt | protein | other", "name": "label name", "value": 0, "unit": "g or kcal"}],
+  "sugar_g_per_pack": 0, "sugar_tsp_per_pack": 0,
+  "ingredients": ["in label order"],
+  "additives": [{"code": "INS 330", "name": "citric acid", "role": "acidity regulator", "note": "plain words"}],
+  "standards": [{"rule": "name of rule", "result": "meets | fails | unknown | high | medium | low", "detail": "one line in plain words"}]}`;
 
 const ANALYZE_ADVERTISER = (lang) => `You are Labelled Advertiser Mode, a compliance coach for brands, marketers and advertisers who want to promote products honestly.
 Check the ad, product copy or campaign the user gives you BEFORE it is published.

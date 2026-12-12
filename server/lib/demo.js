@@ -1,5 +1,5 @@
 // Demo mode: realistic sample results so the app works on stage without an API key or internet.
-// Sample brands (Vireo Active, TerraFit, NorthLeaf, Kinetic Basics, Terra & Co.) are fictional.
+// Sample brands (Vireo Active, TerraFit, NorthLeaf, Kinetic Basics, Terra & Co., Sunny Orchards) are fictional.
 
 const SRC = {
   ccpa: { title: 'CCPA Guidelines on Greenwashing, 2024 (UNEP LEAP summary)', url: 'https://leap.unep.org/en/countries/in/national-legislation/guidelines-prevention-and-regulation-greenwashing-or-misleading' },
@@ -10,10 +10,66 @@ const SRC = {
   asci: { title: 'ASCI Guidelines for Advertisements Making Environmental/Green Claims', url: 'https://www.ascionline.in/wp-content/uploads/2024/01/Guidelines-for-Advertisements-Making-Environmental-Green-Claims.pdf' },
   epr: { title: 'CPCB Centralised EPR Portal for Plastic Packaging', url: 'https://eprplastic.cpcb.gov.in/' },
   oeko: { title: 'OEKO-TEX', url: 'https://www.oeko-tex.com/' },
-  fsc: { title: 'Forest Stewardship Council (FSC)', url: 'https://fsc.org/' }
+  fsc: { title: 'Forest Stewardship Council (FSC)', url: 'https://fsc.org/' },
+  fssaiClaims: { title: 'FSSAI (Advertising and Claims) Regulations, 2018', url: 'https://fssai.gov.in/upload/uploadfiles/files/Compendium_Advertising_Claims_Regulations_16_11_2021.pdf' },
+  fssaiFruit: { title: 'FSSAI standards: fruit and vegetable products (fruit drinks)', url: 'https://fssai.gov.in/upload/uploadfiles/files/Chapter%202_3_Fruit_Vegetable_products.pdf' },
+  fsaFop: { title: 'UK FSA front-of-pack nutrition labelling guidance', url: 'https://www.food.gov.uk/sites/default/files/media/document/fop-guidance_0.pdf' }
 };
 
 const SAMPLES = {
+  food: {
+    has_claims: true,
+    subject: 'Sunny Mango Fruit Drink, 200 ml (sample)',
+    brand: 'Sunny Orchards (sample brand)',
+    category: 'Food and drink: mango fruit drink',
+    summary: 'The mango pulp claim checks out, but "no added preservatives" clashes with the label\'s own ingredient list. It is high in sugar: about 7 teaspoons per pack.',
+    breakdown: { clarity: 6, proof: 9, threshold: 6, record: 20 },
+    claims: [
+      { text: 'Made with real mango pulp', status: 'confirmed', simple: 'The label says the drink has 12% mango pulp, above the 10% minimum FSSAI sets for fruit drinks.', not_mean: 'It does not mean it is mango juice. About 88% is water, sugar and other ingredients.', verdict: 'Matches the label and meets the legal minimum.', rule: 'FSSAI fruit drink standard: at least 10% fruit juice or pulp', sources: [SRC.fssaiFruit] },
+      { text: 'No added preservatives', status: 'unconfirmed', simple: 'The front of the pack says nothing was added to keep it from spoiling.', not_mean: 'The ingredient list shows INS 211 (sodium benzoate), which is a preservative.', verdict: 'Clashes with the label\'s own ingredient list.', rule: 'FSSAI Advertising and Claims Regulations, 2018: claims must be truthful and not misleading', sources: [SRC.fssaiClaims] },
+      { text: '100% natural', status: 'vague', simple: 'Suggests nothing artificial is inside.', not_mean: 'The drink has added sugar, acid, a synthetic colour (INS 110) and added flavour.', verdict: '"Natural" is a conditional claim under FSSAI rules; the label does not show how it meets those conditions.', rule: 'FSSAI Advertising and Claims Regulations, 2018: conditional claims such as natural, fresh, pure', sources: [SRC.fssaiClaims] },
+      { text: 'Energy for your whole day', status: 'vague', simple: 'Suggests the drink keeps you going.', not_mean: 'Almost all of its 62 kcal per 100 ml comes from sugar.', verdict: 'General claim with no measure behind it.', rule: 'FSSAI Advertising and Claims Regulations, 2018: claims must be meaningful', sources: [SRC.fssaiClaims] }
+    ],
+    terms: [
+      { term: 'Fruit drink', simple: 'A drink with a small share of fruit (at least 10% in India) plus water and sugar. Not the same as fruit juice.' },
+      { term: 'INS number', simple: 'International code for a food additive, for example INS 330 is citric acid.' },
+      { term: 'Nature-identical flavour', simple: 'Flavour made in a lab that is chemically the same as the natural flavour.' }
+    ],
+    brand_history: { warning: false, summary: 'No regulator action found for this sample brand.', items: [] },
+    alternatives: [
+      { name: 'A fresh mango or mango slices', why: 'All the fruit and fibre, no added sugar or additives', certification: '', score_estimate: null, url: '' },
+      { name: 'Fruit juice labelled "no added sugar"', why: 'More fruit and less added sugar than a fruit drink; check the label', certification: '', score_estimate: null, url: '' }
+    ],
+    issues: ['"No added preservatives" clashes with INS 211 in the ingredients', 'High sugar: about 7 teaspoons per 200 ml pack', '"100% natural" is not shown to meet FSSAI conditions'],
+    checked_against: ['FSSAI (Advertising and Claims) Regulations, 2018', 'FSSAI standards: fruit drinks', 'UK FSA front-of-pack nutrition guidance'],
+    food: {
+      type: 'Fruit drink (ready to serve)', is_drink: true, pack: '200 ml', basis: 'per 100 ml',
+      key_ingredient: { name: 'Mango pulp', percent: 12, min_required: 10, rule: 'FSSAI fruit drink standard', note: 'Above the legal minimum, but the rest is mostly water and sugar.' },
+      nutrition: [
+        { key: 'energy', name: 'Energy', value: 62, unit: 'kcal' },
+        { key: 'other', name: 'Carbohydrate', value: 15.3, unit: 'g' },
+        { key: 'sugars', name: 'of which sugars', value: 14.6, unit: 'g' },
+        { key: 'protein', name: 'Protein', value: 0.1, unit: 'g' },
+        { key: 'fat', name: 'Fat', value: 0, unit: 'g' },
+        { key: 'saturates', name: 'of which saturates', value: 0, unit: 'g' },
+        { key: 'salt', name: 'Salt', value: 0.03, unit: 'g' }
+      ],
+      sugar_g_per_pack: 29.2, sugar_tsp_per_pack: 7,
+      ingredients: ['Water', 'Sugar', 'Mango pulp (12%)', 'Acidity regulator (INS 330)', 'Antioxidant (INS 300)', 'Preservative (INS 211)', 'Colour (INS 110)', 'Added flavour (nature-identical, mango)'],
+      additives: [
+        { code: 'INS 330', name: 'Citric acid', role: 'Acidity regulator', note: 'Adds tang and helps it keep' },
+        { code: 'INS 300', name: 'Ascorbic acid (vitamin C)', role: 'Antioxidant', note: 'Stops colour and taste going off' },
+        { code: 'INS 211', name: 'Sodium benzoate', role: 'Preservative', note: 'Stops mould and yeast. Permitted within limits, but it is a preservative' },
+        { code: 'INS 110', name: 'Sunset yellow FCF', role: 'Synthetic colour', note: 'Makes the drink look more orange. Permitted within limits' }
+      ],
+      standards: [
+        { rule: 'FSSAI fruit drink standard: at least 10% fruit', result: 'meets', detail: '12% mango pulp is declared on the label.' },
+        { rule: 'FSSAI Advertising and Claims Regulations: "No added preservatives"', result: 'fails', detail: 'INS 211 (a preservative) is in the ingredient list.' },
+        { rule: 'UK FSA traffic light: sugars', result: 'high', detail: '14.6 g per 100 ml is above the 11.25 g high mark for drinks.' },
+        { rule: 'UK FSA traffic light: salt', result: 'low', detail: '0.03 g per 100 ml is at or below the 0.3 g low mark.' }
+      ]
+    }
+  },
   jacket: {
     has_claims: true,
     subject: 'Vireo Active Recycled Running Jacket',
@@ -134,10 +190,12 @@ function genericAnalysis(text) {
   };
 }
 
-function demoAnalyze({ text = '', image }) {
-  const t = text.toLowerCase();
+const FOOD_WORDS = /mango|juice|fruit drink|frooti|maaza|slice|nutrition|sugar|ingredient|kcal|calorie|biscuit|cookie|snack|chips|namkeen|chocolate|cereal|oats|noodle|beverage|preservative|protein bar|health drink|millet|ready to serve|fssai|\bfood\b/;
+function demoAnalyze({ text = '', title = '', image }) {
+  const t = (text + ' ' + title).toLowerCase();
   let r;
-  if (image || /bottle|pet\b|drinking water|100% recyclable/.test(t)) r = SAMPLES.bottle;
+  if (FOOD_WORDS.test(t) && !/drinking water/.test(t)) r = SAMPLES.food;
+  else if (image || /bottle|pet\b|drinking water|100% recyclable/.test(t)) r = SAMPLES.bottle;
   else if (/jacket|recycled polyester|planet-positive|carbon neutral delivery/.test(t)) r = SAMPLES.jacket;
   else if (/organic cotton|gots|terra & co/.test(t)) r = SAMPLES.tee;
   else r = genericAnalysis(text);

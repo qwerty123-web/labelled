@@ -11,11 +11,9 @@
     <div><b>Labelled</b><div class="sub" id="tagline"></div></div>
     <span class="status" id="status"></span>
   </header>
+  <nav class="links" id="links"></nav>
   <div class="acct" id="acct"></div>
-  <div class="seg" id="modeSeg">
-    <button data-mode="shopper"></button>
-    <button data-mode="advertiser"></button>
-  </div>
+  <div class="prow"><span id="lProfile"></span><span id="modeTog"></span></div>
   <button class="big" id="startBtn"></button>
   <ol class="how" id="how"></ol>
   <div class="rows">
@@ -25,8 +23,8 @@
     <label class="r"><span id="lVoice"></span><input type="checkbox" id="voice"></label>
     <label class="r col"><span id="lServer"></span><input id="server" class="inp" placeholder="http://localhost:3000"></label>
   </div>
-  <div class="links" id="links"></div>
   <script src="i18n.js"></script>
+  <script src="render.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
