@@ -104,7 +104,9 @@ npm run build:win      # output: desktop/dist/Labelled-win32-x64
 3. Find the laptop address: Windows app menu **Labelled > Phone app: laptop address**, or run `ipconfig` and use the IPv4 address with `:3000`.
 4. Install the APK on the phone (allow installs from this source; tap **Install anyway** if Play Protect warns), open it, type the address and tap **Connect**.
 
-Works in the app: everything on the website, **Upload a file** (gallery, files or camera), PDF saved to Downloads/Labelled, WhatsApp/Gmail sharing with the PDF attached, and **Listen** (phone voice). The live camera on the Scan page needs https, so use **Upload a file** instead. Change the address in **Settings > Laptop address**.
+Works in the app: everything on the website, **live QR scanning** on the Scan page (allow the camera when asked), **Upload a file** (gallery, files or camera), PDF saved to Downloads/Labelled, WhatsApp/Gmail sharing with the PDF attached, and **Listen** (phone voice). Change the address in **Settings > Laptop address**.
+
+How the live camera works over Wi-Fi: browsers only allow the camera on https or localhost pages, so the app loads Labelled from a small connection inside the phone (http://localhost) that passes everything to the laptop.
 
 Build it yourself (Ubuntu/Debian, no Android Studio):
 
@@ -211,7 +213,7 @@ android/    AndroidManifest.xml, src/ (MainActivity.java), res/ (icons), build.s
 
 ## Notes
 
-- The camera needs `localhost` or `https`. Over plain `http` (for example a phone on the laptop's Wi-Fi), use **Upload a file**.
+- **Live QR scanning** (Scan page): point the camera at a QR code; it is found in about a second, with a green flash. Links are checked as product pages; plain text is checked as a claim. Works on the laptop (website and Windows app) and in the Android app. In a phone's normal browser over plain `http` the camera is blocked, so use the Android app or **Upload photo**.
 - Read-aloud uses the voices installed in the browser or phone. Hindi is common; other Indian languages depend on the device.
 - Data is stored in `server/data/db.json` (Windows app: `%APPDATA%\Labelled\data`). Delete it to reset everything; the demo accounts are recreated on the next start.
 - Demo data uses fictional brands (Vireo Active, TerraFit, NorthLeaf, Terra & Co., Sunny Orchards).

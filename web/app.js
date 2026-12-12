@@ -151,7 +151,7 @@
     const field = (k, label, type, extra = '') => `<label class="field">${esc(t(label))}<input class="input" data-a="${k}" type="${type}" value="${esc(A[k])}" ${extra}></label>`;
     box.innerHTML = `
       <section class="auth-band">
-        <div class="auth-brand"><img src="assets/logo-tile.svg" alt="">Labelled</div>
+        <div class="auth-brand"><img src="assets/logo-tile.svg?v=5" alt="">Labelled</div>
         <h1>${esc(t('tagline_main'))}</h1>
         <ul class="auth-points">${[['cursor', 'auth_p1'], ['grade', 'auth_p2'], ['mega', 'auth_p3']].map(([i, k]) => `<li><span>${ic(i, 20)}</span>${esc(t(k))}</li>`).join('')}</ul>
         <div class="auth-foot">${esc(t('tagline'))}</div>
@@ -251,7 +251,7 @@
     document.documentElement.lang = S.lang;
     const newHref = PROFILE === 'advertiser' ? '#/ad' : '#/check';
     $('#side').innerHTML = `
-      <a class="side-brand" href="#/"><img src="assets/logo.svg" alt="">Labelled</a>
+      <a class="side-brand" href="#/"><img src="assets/logo.svg?v=5" alt="">Labelled</a>
       <a class="side-new" href="${newHref}">${ic('plus', 16)} ${esc(t('side_new_check'))}</a>
       <nav class="side-nav">${NAV[PROFILE].map(([h, k, i]) => `<a class="nv ${cur === h ? 'on' : ''}" href="${h}">${ic(i)}<span>${esc(t(k))}</span></a>`).join('')}</nav>
       <div class="side-foot">
@@ -273,7 +273,7 @@
     $('#chatIn').placeholder = t('chat_placeholder');
     $('#chatSend').textContent = t('chat_send');
     $('#chatFab').setAttribute('aria-label', t('chat_title'));
-    $('.chat-logo').innerHTML = '<img src="assets/logo-tile.svg" alt="">';
+    $('.chat-logo').innerHTML = '<img src="assets/logo-tile.svg?v=5" alt="">';
     applyTheme();
     showDemoBar();
   }
@@ -590,12 +590,33 @@
     c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
     return c;
   }
-  function findQr(canvas) {
+  function findQr(canvas, fast) {
     if (!window.jsQR) return null;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+    const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: fast ? 'dontInvert' : 'attemptBoth' });
     return code ? code.data : null;
+  }
+  // Native detector (Chrome on Android, Edge, Chrome OS) is faster and reads small or angled codes better.
+  let barcodeDetector = null;
+  async function nativeQr(source) {
+    try {
+      if (barcodeDetector === null) {
+        barcodeDetector = ('BarcodeDetector' in window && (await window.BarcodeDetector.getSupportedFormats()).includes('qr_code'))
+          ? new window.BarcodeDetector({ formats: ['qr_code'] }) : false;
+      }
+      if (!barcodeDetector) return null;
+      const r = await barcodeDetector.detect(source);
+      return r && r[0] ? r[0].rawValue : null;
+    } catch (e) { barcodeDetector = false; return null; }
+  }
+  /** Centre crop at higher resolution, for QR codes that are small in the frame. */
+  function centreCrop(v, frac, max) {
+    const w = v.videoWidth * frac, h = v.videoHeight * frac;
+    const s = Math.min(1, max / Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
+    c.getContext('2d').drawImage(v, (v.videoWidth - w) / 2, (v.videoHeight - h) / 2, w, h, 0, 0, c.width, c.height);
+    return c;
   }
 
   function pageScan(el) {
@@ -618,14 +639,21 @@
 
     function showQr(data) {
       const q = $('#qrBox'); q.hidden = false;
-      q.innerHTML = `<div class="qr-chip">${R.ICON.ok}<div style="flex:1"><b>${esc(t('qr_found'))}</b><div>${esc(data)}</div></div>${isUrl(data) ? `<button class="btn" id="qrGo">${esc(t('check_link'))}</button>` : ''}</div>`;
-      const go = $('#qrGo');
-      if (go) go.onclick = async () => {
+      const link = isUrl(data);
+      q.innerHTML = `<div class="qr-chip">${R.ICON.ok}<div style="flex:1;min-width:0"><b>${esc(t('qr_found'))}</b><div style="word-break:break-all">${esc(data)}</div></div><button class="btn btn-primary" id="qrGo">${esc(t(link ? 'check_link' : 'qr_check_text'))}</button></div>`;
+      try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { /* optional */ }
+      const fr = box.querySelector('.cam-frame'); if (fr) { fr.classList.add('hit'); setTimeout(() => fr.classList.remove('hit'), 900); }
+      $('#qrGo').onclick = async () => {
+        if (stream) { stopCamera(); box.innerHTML = `<span>${R.ICON.camera}</span>`; $('#camBtn').textContent = t('scan_camera'); $('#capBtn').disabled = true; }
+        if (!link) { await runAnalysis(out, { text: `QR code text: ${data}`, mode: 'shopper' }, { text: data, title: t('qr_found') }); return; }
         out.innerHTML = `<div class="lb-root">${R.loading(t, 0)}</div>`;
         try {
           const page = await api('/api/fetch-url', 'POST', { url: data });
           await runAnalysis(out, { text: page.text, url: page.url, title: page.title, mode: 'shopper' }, { url: page.url, title: page.title, text: page.text.slice(0, 3000) });
-        } catch (e) { out.innerHTML = `<div class="lb-root">${R.errorBox(t, e.message)}</div>`; }
+        } catch (e) {
+          // page could not be opened (offline, blocked or not a web page): check the link itself instead
+          await runAnalysis(out, { text: `QR code link: ${data}`, url: data, mode: 'shopper' }, { url: data, title: t('qr_found'), text: data });
+        }
       };
     }
 
@@ -638,19 +666,30 @@
 
     $('#camBtn').onclick = async () => {
       if (stream) { stopCamera(); box.innerHTML = `<span>${R.ICON.camera}</span>`; $('#camBtn').textContent = t('scan_camera'); $('#capBtn').disabled = true; return; }
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast(t('cam_insecure'));
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } }, audio: false });
-      } catch (e) { return toast(e.message); }
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      } catch (e) {
+        stream = null;
+        return toast(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? t('cam_denied') : e && e.name === 'NotFoundError' ? t('cam_none') : (e.message || t('cam_denied')));
+      }
       box.innerHTML = `<video id="vid" playsinline autoplay muted></video><div class="cam-frame"></div><div class="cam-live"><i></i>LIVE</div>`;
       const v = $('#vid'); v.srcObject = stream;
       $('#camBtn').textContent = t('scan_stop'); $('#capBtn').disabled = false;
-      let lastQr = '';
-      qrTimer = setInterval(() => {
-        if (!v.videoWidth) return;
-        const c = downscale(v, v.videoWidth, v.videoHeight, 640);
-        const qr = findQr(c);
-        if (qr && qr !== lastQr) { lastQr = qr; showQr(qr); }
-      }, 400);
+      let lastQr = '', busy = false, tick = 0;
+      qrTimer = setInterval(async () => {
+        if (busy || !v.videoWidth || !stream) return;
+        busy = true; tick++;
+        try {
+          let qr = await nativeQr(v);
+          if (!qr) {
+            // alternate: whole frame (fast), centre crop at higher detail, then a thorough pass
+            const c = tick % 3 === 1 ? centreCrop(v, 0.6, 720) : downscale(v, v.videoWidth, v.videoHeight, 720);
+            qr = findQr(c, tick % 3 !== 0);
+          }
+          if (qr && qr !== lastQr) { lastQr = qr; showQr(qr); }
+        } finally { busy = false; }
+      }, 250);
       $('#capBtn').onclick = async () => {
         const c = downscale(v, v.videoWidth, v.videoHeight, 1600);
         stopCamera(); $('#camBtn').textContent = t('scan_camera'); $('#capBtn').disabled = true;
@@ -1004,7 +1043,7 @@
     $('#authView').hidden = true; $('#shell').hidden = true; $('#chatFab').hidden = true; $('#chatBox').hidden = true;
     const v = $('#reportView'); v.hidden = false;
     document.documentElement.lang = S.lang;
-    v.innerHTML = `<header class="rpv-top"><a class="rpv-brand" href="#/"><img src="assets/logo-tile.svg" alt="">Labelled</a><div class="grow"></div><select class="band-select" id="rLang">${langOptions()}</select></header><main class="rpv-main" id="rpvMain"><div class="lb-root">${R.loading(t, 0).replace(/<div class="lb-load-step[\s\S]*$/, '</div>')}</div></main>`;
+    v.innerHTML = `<header class="rpv-top"><a class="rpv-brand" href="#/"><img src="assets/logo-tile.svg?v=5" alt="">Labelled</a><div class="grow"></div><select class="band-select" id="rLang">${langOptions()}</select></header><main class="rpv-main" id="rpvMain"><div class="lb-root">${R.loading(t, 0).replace(/<div class="lb-load-step[\s\S]*$/, '</div>')}</div></main>`;
     $('#rLang').onchange = (e) => { S.lang = e.target.value; saveSettings(); renderReportPage(params); };
     const main = $('#rpvMain');
     let rec;

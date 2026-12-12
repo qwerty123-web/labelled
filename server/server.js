@@ -35,7 +35,7 @@ app.use((req, res, next) => {
 });
 
 const WEB = path.join(__dirname, '..', 'web');
-app.use(express.static(WEB));
+app.use(express.static(WEB, { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
 const wrap = (fn) => (req, res) => fn(req, res).catch(err => {
   console.error('[error]', err.message);

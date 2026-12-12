@@ -29,7 +29,7 @@
   }
 
   function head(t, meta) {
-    return `<div class="rp-b rp-head"><div class="rp-brand"><img src="${esc(meta.logo || 'assets/logo-tile.svg')}" alt="">Labelled</div>
+    return `<div class="rp-b rp-head"><div class="rp-brand"><img src="${esc(meta.logo || 'assets/logo-tile.svg?v=5')}" alt="">Labelled</div>
       <div class="rp-head-r"><b>${esc(t('report_title'))}</b><span>${esc(meta.id || '')} · ${esc(fmt(meta.when, meta.lang))}</span></div></div>`;
   }
 

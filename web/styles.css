@@ -359,3 +359,5 @@ main#app.fade-out { opacity: 0; }
 .rp-chip { display: inline-block; font-size: 11px; font-weight: 800; border: 1.5px solid; border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
 .rp-nut td:nth-child(2) { white-space: nowrap; width: 90px; }
 .rp-nut td:last-child { width: 80px; }
+.cam-frame { transition: border-color .2s, box-shadow .2s; }
+.cam-frame.hit { border-color: #34c759; box-shadow: 0 0 0 999px rgba(0,0,0,.18), inset 0 0 0 3px #34c759; }

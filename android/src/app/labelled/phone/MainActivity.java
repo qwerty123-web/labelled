@@ -6,6 +6,8 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.Manifest;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -23,7 +25,10 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
+import android.webkit.WebResourceResponse;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -40,7 +45,21 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URL;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -54,6 +73,9 @@ import java.util.Locale;
  */
 public class MainActivity extends Activity {
     private static final int PICK = 7;
+    private static final int PERM_CAMERA_WEB = 21;
+    private static final int PERM_CAMERA_PICK = 22;
+    private static final int PROXY_PORT = 38451;
     private static final int GREEN = 0xFF17663D;
 
     private SharedPreferences prefs;
@@ -63,6 +85,11 @@ public class MainActivity extends Activity {
     private Uri cameraUri;
     private TextToSpeech tts;
     private boolean showingWeb = false;
+    private PermissionRequest pendingWebPermission;
+    private boolean pendingImagesOnly;
+    private ServerSocket proxySocket;
+    private int proxyPort;
+    private final ExecutorService pool = Executors.newCachedThreadPool();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -199,18 +226,185 @@ public class MainActivity extends Activity {
 
     // ---------- the web app ----------
     private void openApp() {
-        if (web == null) web = buildWebView();
-        if (web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web);
-        setContentView(web);
-        showingWeb = true;
-        web.loadUrl(server + "/");
+        startProxy();
+        final String target = server;
+        final ProgressScreen wait = new ProgressScreen();
+        pool.execute(new Runnable() { @Override public void run() {
+            boolean ok = false;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(target + "/api/health").openConnection();
+                c.setConnectTimeout(5000); c.setReadTimeout(5000);
+                ok = c.getResponseCode() == 200;
+                c.disconnect();
+            } catch (Exception ignored) { }
+            final boolean reachable = ok;
+            runOnUiThread(new Runnable() { @Override public void run() {
+                if (!reachable) { showSetup(unreachable()); return; }
+                if (web == null) web = buildWebView();
+                if (web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web);
+                setContentView(web);
+                showingWeb = true;
+                web.loadUrl(localBase() + "/");
+            } });
+        } });
+        wait.show();
     }
 
-    private boolean isServer(Uri u) {
+    private String unreachable() {
+        return "Could not reach Labelled at " + server.replaceFirst("^https?://", "")
+            + ". Check the laptop app is open and both are on the same Wi-Fi or hotspot.";
+    }
+
+    /** Small "Connecting…" screen while the laptop is checked. */
+    private class ProgressScreen {
+        void show() {
+            showingWeb = false;
+            LinearLayout box = new LinearLayout(MainActivity.this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER);
+            box.setBackgroundColor(Color.WHITE);
+            ImageView logo = new ImageView(MainActivity.this);
+            logo.setImageResource(R.mipmap.ic_launcher);
+            box.addView(logo, new LinearLayout.LayoutParams(dp(72), dp(72)));
+            TextView name = text("Labelled", 26, 0xFF10231A, true);
+            name.setPadding(0, dp(10), 0, dp(6));
+            box.addView(name);
+            box.addView(text("Connecting to " + server.replaceFirst("^https?://", "") + "…", 14, 0xFF5B6B62, false));
+            setContentView(box);
+        }
+    }
+
+    private String localBase() { return "http://localhost:" + proxyPort; }
+
+    private boolean isLocalProxy(Uri u) {
+        String h = u.getHost();
+        return h != null && (h.equals("localhost") || h.equals("127.0.0.1")) && u.getPort() == proxyPort;
+    }
+
+    private boolean isLaptop(Uri u) {
         Uri s = Uri.parse(server);
-        int sp = s.getPort() == -1 ? ("https".equals(s.getScheme()) ? 443 : 80) : s.getPort();
+        int sp = s.getPort() == -1 ? 80 : s.getPort();
         int up = u.getPort() == -1 ? ("https".equals(u.getScheme()) ? 443 : 80) : u.getPort();
         return u.getHost() != null && u.getHost().equalsIgnoreCase(s.getHost()) && up == sp;
+    }
+
+    // ---------- local proxy: localhost -> laptop ----------
+    // Pages load from http://localhost, which browsers treat as secure, so the live camera (QR scanning) works
+    // even though the laptop is reached over plain http on Wi-Fi.
+    private void startProxy() {
+        if (proxySocket != null) return;
+        try { proxySocket = new ServerSocket(PROXY_PORT, 50, InetAddress.getByName("127.0.0.1")); }
+        catch (IOException e) {
+            try { proxySocket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); }
+            catch (IOException e2) { proxySocket = null; return; }
+        }
+        proxyPort = proxySocket.getLocalPort();
+        pool.execute(new Runnable() { @Override public void run() {
+            while (true) {
+                final Socket c;
+                try { c = proxySocket.accept(); } catch (IOException e) { return; }
+                pool.execute(new Runnable() { @Override public void run() { proxy(c); } });
+            }
+        } });
+    }
+
+    private static String readLine(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        int ch;
+        while ((ch = in.read()) != -1) {
+            if (ch == '\n') break;
+            if (ch != '\r') b.write(ch);
+        }
+        if (ch == -1 && b.size() == 0) return null;
+        return new String(b.toByteArray(), "ISO-8859-1");
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) != -1) b.write(buf, 0, n);
+        in.close();
+        return b.toByteArray();
+    }
+
+    private void proxy(Socket c) {
+        BufferedOutputStream out = null;
+        String method = "GET";
+        try {
+            c.setSoTimeout(160000);
+            InputStream in = new BufferedInputStream(c.getInputStream());
+            out = new BufferedOutputStream(c.getOutputStream());
+            String first = readLine(in);
+            if (first == null || first.length() == 0) return;
+            String[] parts = first.split(" ");
+            method = parts[0];
+            String path = parts.length > 1 ? parts[1] : "/";
+            Map<String, String> headers = new LinkedHashMap<String, String>();
+            int len = 0;
+            String line;
+            while ((line = readLine(in)) != null && line.length() > 0) {
+                int i = line.indexOf(':');
+                if (i <= 0) continue;
+                String k = line.substring(0, i).trim(), v = line.substring(i + 1).trim();
+                headers.put(k, v);
+                if (k.equalsIgnoreCase("content-length")) { try { len = Integer.parseInt(v); } catch (NumberFormatException ignored) { } }
+            }
+            byte[] body = new byte[len];
+            int off = 0;
+            while (off < len) { int n = in.read(body, off, len - off); if (n < 0) break; off += n; }
+
+            HttpURLConnection conn = (HttpURLConnection) new URL(server + path).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(150000);
+            conn.setUseCaches(false);
+            conn.setRequestMethod(method);
+            for (Map.Entry<String, String> h : headers.entrySet()) {
+                String k = h.getKey().toLowerCase(Locale.ROOT);
+                if (k.equals("host") || k.equals("connection") || k.equals("content-length") || k.equals("accept-encoding")
+                    || k.equals("origin") || k.equals("referer") || k.startsWith("sec-") || k.equals("upgrade-insecure-requests")) continue;
+                conn.setRequestProperty(h.getKey(), h.getValue());
+            }
+            if (off > 0 && !method.equals("GET") && !method.equals("HEAD") && !method.equals("DELETE")) {
+                conn.setDoOutput(true);
+                conn.setFixedLengthStreamingMode(off);
+                OutputStream os = conn.getOutputStream();
+                os.write(body, 0, off);
+                os.close();
+            }
+            int code = conn.getResponseCode();
+            InputStream rs = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            byte[] data = rs == null ? new byte[0] : readAll(rs);
+            StringBuilder sb = new StringBuilder("HTTP/1.1 ").append(code).append(' ')
+                .append(conn.getResponseMessage() == null ? "OK" : conn.getResponseMessage()).append("\r\n");
+            for (Map.Entry<String, List<String>> h : conn.getHeaderFields().entrySet()) {
+                String k = h.getKey();
+                if (k == null) continue;
+                String kl = k.toLowerCase(Locale.ROOT);
+                if (kl.equals("transfer-encoding") || kl.equals("content-length") || kl.equals("connection")
+                    || kl.equals("content-encoding") || kl.equals("keep-alive") || kl.startsWith("x-android")) continue;
+                for (String v : h.getValue()) sb.append(k).append(": ").append(v).append("\r\n");
+            }
+            sb.append("Content-Length: ").append(data.length).append("\r\nConnection: close\r\n\r\n");
+            out.write(sb.toString().getBytes("UTF-8"));
+            if (!method.equals("HEAD")) out.write(data);
+            out.flush();
+            conn.disconnect();
+        } catch (Exception e) {
+            try {
+                if (out != null) {
+                    byte[] msg = ("<!doctype html><meta name=viewport content='width=device-width'><body style='font-family:sans-serif;padding:24px'>"
+                        + "<h2>Can't reach the laptop</h2><p>" + unreachable() + "</p></body>").getBytes("UTF-8");
+                    out.write(("HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + msg.length
+                        + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
+                    out.write(msg);
+                    out.flush();
+                }
+            } catch (Exception ignored) { }
+        } finally {
+            try { c.close(); } catch (Exception ignored) { }
+        }
     }
 
     private WebView buildWebView() {
@@ -232,13 +426,22 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 Uri u = Uri.parse(url);
                 String sch = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
-                if ((sch.equals("http") || sch.equals("https")) && isServer(u)) return false;
+                if ((sch.equals("http") || sch.equals("https")) && isLocalProxy(u)) return false;
+                if (sch.equals("http") && isLaptop(u)) {
+                    String p = u.getEncodedPath() == null ? "/" : u.getEncodedPath();
+                    if (u.getEncodedQuery() != null) p += "?" + u.getEncodedQuery();
+                    if (u.getEncodedFragment() != null) p += "#" + u.getEncodedFragment();
+                    view.loadUrl(localBase() + p);
+                    return true;
+                }
                 openOutside(u);
                 return true;
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
-                if (req.isForMainFrame()) showSetup("Could not reach Labelled at " + server.replaceFirst("^https?://", "")
-                    + ". Check the laptop app is open and both are on the same Wi-Fi or hotspot.");
+                if (req.isForMainFrame()) showSetup(unreachable());
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
+                if (req.isForMainFrame() && res.getStatusCode() == 502) showSetup(unreachable());
             }
         });
 
@@ -251,6 +454,57 @@ public class MainActivity extends Activity {
                 if (acc == null || acc.length == 0) imagesOnly = false;
                 else for (String a : acc) for (String p : a.split(",")) { p = p.trim(); if (p.length() > 0 && !p.startsWith("image/")) imagesOnly = false; }
 
+                pendingImagesOnly = imagesOnly;
+                if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[] { Manifest.permission.CAMERA }, PERM_CAMERA_PICK);
+                    return true;
+                }
+                return launchChooser(imagesOnly);
+            }
+            @Override public void onPermissionRequest(final PermissionRequest request) {
+                boolean video = false;
+                for (String r : request.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) video = true;
+                if (!video) { request.deny(); return; }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+                } else {
+                    pendingWebPermission = request;
+                    requestPermissions(new String[] { Manifest.permission.CAMERA }, PERM_CAMERA_WEB);
+                }
+            }
+        });
+        w.setDownloadListener(new DownloadListener() {
+            @Override public void onDownloadStart(final String url, String ua, final String cd, final String mime, long length) {
+                if (url == null || url.startsWith("blob:") || url.startsWith("data:")) return;
+                pool.execute(new Runnable() { @Override public void run() {
+                    try {
+                        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                        c.setConnectTimeout(8000); c.setReadTimeout(60000);
+                        byte[] data = readAll(c.getInputStream());
+                        String name = URLUtil.guessFileName(url, cd, mime);
+                        new Bridge().saveFile(Base64.encodeToString(data, Base64.NO_WRAP), name, mime == null ? "application/octet-stream" : mime);
+                    } catch (Exception e) { toast("Download failed: " + e.getMessage()); }
+                } });
+            }
+        });
+        return w;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (code == PERM_CAMERA_WEB && pendingWebPermission != null) {
+            if (granted) pendingWebPermission.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+            else { pendingWebPermission.deny(); toast("Camera permission is needed for live scanning. You can still upload a photo."); }
+            pendingWebPermission = null;
+        } else if (code == PERM_CAMERA_PICK) {
+            launchChooser(pendingImagesOnly);
+        }
+    }
+
+    private boolean launchChooser(boolean imagesOnly) {
+        if (fileCb == null) return false;
+        {
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
                 if (imagesOnly) pick.setType("image/*");
@@ -260,7 +514,7 @@ public class MainActivity extends Activity {
                 }
                 Intent chooser = Intent.createChooser(pick, "Choose a photo or file");
                 cameraUri = null;
-                if (Build.VERSION.SDK_INT >= 29) {
+                if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                     try {
                         ContentValues cv = new ContentValues();
                         cv.put(MediaStore.MediaColumns.DISPLAY_NAME, "labelled_" + System.currentTimeMillis() + ".jpg");
@@ -278,10 +532,7 @@ public class MainActivity extends Activity {
                 try { startActivityForResult(chooser, PICK); }
                 catch (ActivityNotFoundException e) { fileCb.onReceiveValue(null); fileCb = null; return false; }
                 return true;
-            }
-            @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
-        });
-        return w;
+        }
     }
 
     @Override
@@ -321,6 +572,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (tts != null) { tts.stop(); tts.shutdown(); }
+        try { if (proxySocket != null) proxySocket.close(); } catch (Exception ignored) { }
+        pool.shutdownNow();
         super.onDestroy();
     }
 

@@ -337,7 +337,7 @@
 
   // ---------- accounts, dashboard, A-E rating, evidence map, walkthrough ----------
   Object.assign(S.en, {
-    tagline_main: 'Green claims, checked against proof.',
+    tagline_main: 'Green and food claims, checked against proof.',
     auth_p1: 'Double-click any claim on any website to check it.',
     auth_p2: 'Get an A to E rating with the evidence behind it.',
     auth_p3: 'Brands can fix risky claims before they publish.',
@@ -652,6 +652,12 @@
   Object.assign(S.mr, { app_server: 'लॅपटॉपचा पत्ता (फोन अॅप)' });
   Object.assign(S.te, { app_server: 'ల్యాప్‌టాప్ చిరునామా (ఫోన్ యాప్)' });
   Object.assign(S.ta, { app_server: 'லேப்டாப் முகவரி (ஃபோன் ஆப்)' });
+  Object.assign(S.en, { qr_check_text: 'Check this text', cam_insecure: 'Live camera needs a secure address (https or localhost). Use Upload photo instead.', cam_denied: 'Camera permission was blocked. Allow the camera for this site, then try again.', cam_none: 'No camera found on this device.' });
+  Object.assign(S.hi, { qr_check_text: 'यह टेक्स्ट जाँचें', cam_insecure: 'लाइव कैमरा के लिए सुरक्षित पता (https या localhost) चाहिए। फ़ोटो अपलोड करें।', cam_denied: 'कैमरा की अनुमति बंद है। इस साइट के लिए कैमरा चालू करें और फिर कोशिश करें।', cam_none: 'इस डिवाइस पर कैमरा नहीं मिला।' });
+  Object.assign(S.kn, { qr_check_text: 'ಈ ಪಠ್ಯ ಪರಿಶೀಲಿಸಿ', cam_insecure: 'ಲೈವ್ ಕ್ಯಾಮೆರಾಗೆ ಸುರಕ್ಷಿತ ವಿಳಾಸ (https ಅಥವಾ localhost) ಬೇಕು. ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಬಳಸಿ.', cam_denied: 'ಕ್ಯಾಮೆರಾ ಅನುಮತಿ ತಡೆಯಲಾಗಿದೆ. ಈ ಸೈಟ್‌ಗೆ ಕ್ಯಾಮೆರಾ ಅನುಮತಿಸಿ, ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.', cam_none: 'ಈ ಸಾಧನದಲ್ಲಿ ಕ್ಯಾಮೆರಾ ಸಿಗಲಿಲ್ಲ.' });
+  Object.assign(S.mr, { qr_check_text: 'हा मजकूर तपासा', cam_insecure: 'लाइव्ह कॅमेऱ्यासाठी सुरक्षित पत्ता (https किंवा localhost) लागतो. फोटो अपलोड करा.', cam_denied: 'कॅमेरा परवानगी बंद आहे. या साइटसाठी कॅमेरा चालू करा आणि पुन्हा प्रयत्न करा.', cam_none: 'या डिव्हाइसवर कॅमेरा सापडला नाही.' });
+  Object.assign(S.te, { qr_check_text: 'ఈ టెక్స్ట్ తనిఖీ చేయండి', cam_insecure: 'లైవ్ కెమెరాకు సురక్షిత చిరునామా (https లేదా localhost) కావాలి. ఫోటో అప్‌లోడ్ ఉపయోగించండి.', cam_denied: 'కెమెరా అనుమతి నిరోధించబడింది. ఈ సైట్‌కు కెమెరా అనుమతించి మళ్ళీ ప్రయత్నించండి.', cam_none: 'ఈ పరికరంలో కెమెరా కనిపించలేదు.' });
+  Object.assign(S.ta, { qr_check_text: 'இந்த உரையைச் சரிபார்', cam_insecure: 'நேரடி கேமராவுக்கு பாதுகாப்பான முகவரி (https அல்லது localhost) தேவை. புகைப்படத்தைப் பதிவேற்றவும்.', cam_denied: 'கேமரா அனுமதி தடுக்கப்பட்டது. இந்தத் தளத்துக்கு கேமராவை அனுமதித்து மீண்டும் முயலவும்.', cam_none: 'இந்தச் சாதனத்தில் கேமரா இல்லை.' });
   function t(lang, key, vars) {
     let s = (S[lang] && S[lang][key]) || S.en[key] || key;
     if (vars) for (const k in vars) s = s.replace('{' + k + '}', vars[k]);
